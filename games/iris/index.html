@@ -66,7 +66,7 @@ function layer(g,d,name,color,z,tilt){let op=s.layers[name]/100;if(tab===2){if(n
 function drive(){return (s.angle/100-.5)*s.travel*rad}
 let editorOffset=[0,0];function draw(){let v=$('view');v.replaceChildren();let t=drive(),B=Array.from({length:s.n},(_,i)=>transformPoly(bladePoly(),i,t)),F=Array.from({length:s.n},(_,i)=>transformPoly(filmPoly(),i,t));let dim=Math.max(s.board/2,s.outer+8,50,s.armLen>0?Math.max(...armLocal().points.map(p=>Math.hypot(...p)))+3:0)*1.16;viewBox=[-dim/zoom,-dim/zoom,2*dim/zoom,2*dim/zoom];if(tab===0){dim+=s.explode*2;viewBox=[-dim/zoom,-dim/zoom,2*dim/zoom,2*dim/zoom]}if(tab===4){if(!layout.length)makeLayout();let x=Math.min(0,...layout.map(p=>p.x))-8,y=Math.min(0,...layout.map(p=>p.y))-8,X=Math.max(s.bedW,...layout.map(p=>p.x+(p.rot===90?p.h:p.w)))+8,Y=Math.max(s.bedH,...layout.map(p=>p.y+(p.rot===90?p.w:p.h)))+8;viewBox=layoutFit||[x,y,X-x,Y-y]}v.setAttribute('viewBox',viewBox.join(' '));let g=el('g');v.append(g);let tilt=tab===0;
 if(tab!==4){let ex=tilt?s.explode:0;layer(g,carrierPath('inner',t),'inner','#9fb0bd',-s.th-ex,tilt);layer(g,platePath(t),'middle','#506779',0,tilt);for(let i=0;i<s.n;i++){let a=layer(g,path(B[i])+circle(...pivot(i,t),s.loose/2),'wood','#d5ab72',0,tilt);if(a)a.dataset.blade=i;}for(let i=0;i<s.n;i++){let a=layer(g,path(F[i]),'film','#37565c',s.th+ex+i*s.film,tilt);if(a)a.dataset.blade=i;}layer(g,carrierPath('outer',t),'outer','#77b8b5',s.th*2+ex*2,tilt);if(tab===1){g.querySelectorAll('g:not([data-blade])').forEach(a=>a.style.pointerEvents='none')}if(s.layers.pins)for(let i=0;i<s.n;i++){let p=pivot(i,t);let c=el('circle',{cx:tilt?Math.cos(s.yaw*rad)*p[0]-Math.sin(s.yaw*rad)*p[1]:p[0],cy:tilt?(Math.sin(s.yaw*rad)*p[0]+Math.cos(s.yaw*rad)*p[1])*Math.cos(s.pitchView*rad)-(s.th*2+ex*2)*Math.sin(s.pitchView*rad):p[1],r:s.tight/2,fill:'#e4b4b1',opacity:s.layers.pins/100,stroke:'#fff','stroke-width':.2});g.append(c)}lastStats=stats(t,B,F);let mesh=meshCheck(t,B),rigid=rigidHits(B),stack=filmStack(F,B);rigid.forEach(i=>lastStats.contact.add(i));for(let i of mesh.hit)layer(g,path(B[i]),'wood','#ee634c',.1,tilt);if(lastStats.contact.size){for(let i of lastStats.contact)layer(g,path(B[i]),'wood','#ee634c',.1,tilt)}let ph=pinHits(t,F);for(let i of ph){let a=layer(g,path(F[i]),'film','#e75e53',s.th+ex,tilt);if(a)a.style.pointerEvents='none'}$('hud').innerHTML=`薄膜邊緣／插銷碰撞 ${ph.size} 片<br>${s.n} 片 · 內齒 ${s.z}T / 葉片 ${s.p}T · 模數 ${moduleSize().toFixed(2)} mm<br>有效面積 ${lastStats.open.toFixed(1)} mm² · 等效孔徑 Ø${lastStats.diam.toFixed(2)} mm · ${lastStats.percent.toFixed(1)}%<br><span class="${lastStats.area>0?'warn':'ok'}">木片交疊 ${lastStats.area.toFixed(1)} mm²（取樣）</span> · 轉架 ${ (t/rad).toFixed(1)}°<br>${tilt?'拖曳旋轉視角；':'共用俯視組裝；'}滑桿控制開合<br>內齒侵入 ${mesh.max.toFixed(2)} mm · ${mesh.hit.size} 片干涉 · ${mesh.valid?'標準同心條件':'非標準／偏心，不保證嚙合'}<br>${s.z%s.n?'齒數非片數倍數，需逐片調相':'齒相等分'}<br>木片碰撞 ${rigid.size} 片 · 薄膜最大重疊 ${stack.max} 層（允許）<br>薄膜額外堆疊約 ${((Math.max(0,stack.max-1))*s.film).toFixed(2)} mm · ${stack.onWood>1?'木片上方有多層薄膜，需確認間隙':'需確認軸向間隙'}<br><span class="warn">${motionNote}</span>`}
-else{drawLayout(g);$('hud').innerHTML=`SVG 排版 · ${s.bedW} × ${s.bedH} mm<br>拖曳零件、點選後旋轉；木板與薄片分開輸出<br>${layout.some(p=>p.x+p.w>s.bedW||p.y+p.h>s.bedH||p.x<0||p.y<0)?'<span class="warn">有零件超出板材，請調整</span>':'請檢查零件間距及材料'}`}
+else{drawLayout(g);$('hud').innerHTML=`SVG 排版 · ${s.bedW} × ${s.bedH} mm<br>拖曳或旋轉葉片組，薄膜與齒基保持貼合位置<br>${layout.some(p=>p.x+(p.rot===90?p.h:p.w)>s.bedW||p.y+(p.rot===90?p.w:p.h)>s.bedH||p.x<0||p.y<0)?'<span class="warn">有零件超出板材，請調整</span>':'請檢查零件間距及材料'}`}
 if(tab===1){activeBlade=clamp(activeBlade,0,s.n-1);let t=drive(),c=pivot(activeBlade,t),phi=bladePhi(activeBlade,t),g=el('g',{transform:`translate(${c.join(' ')}) rotate(${phi/rad})`,id:'singleEditor'});v.append(g);let outline=el('path',{d:path(bladePoly()),fill:'none',stroke:'#ffe19a','stroke-width':.35,'pointer-events':'none'});g.append(outline);if(s.filmEdit==='film'||woodEdit()){let pts=editPoints();for(let i=0;i<pts.length-(woodEdit()?1:0);i++){let cc=editC(i).map(editLocal),d='M'+cc[0].join(',')+'C'+cc.slice(1).map(p=>p.join(',')).join(' ');g.append(el('path',{d,fill:'none',stroke:segSel?.i===i?'#fff':'#9ef0d9','stroke-width':.38,'pointer-events':'none'}));g.append(el('path',{d,fill:'none',stroke:'transparent','stroke-width':2.6,'data-seg':i}));}for(let [i,p] of pts.map(editLocal).entries()){if(woodEdit()&&(i===0||i===pts.length-1)){g.append(el('rect',{x:p[0]-.65,y:p[1]-.65,width:1.3,height:1.3,fill:'#f7be79','pointer-events':'none'}));continue}if(i===nodeSel){let h=editH(i).map(editLocal);for(let j=0;j<2;j++){g.append(el('line',{x1:p[0],y1:p[1],x2:h[j][0],y2:h[j][1],stroke:'#ffca80','stroke-width':.25}));g.append(el('circle',{cx:h[j][0],cy:h[j][1],r:.8,fill:'#ffca80','data-handle':j}));}}g.append(el('circle',{cx:p[0],cy:p[1],r:1,fill:i===nodeSel?'#fff':'#9ef0d9','data-film':i,stroke:'#12232d','stroke-width':.2}));}}else if(s.filmEdit==='pivot')g.append(el('circle',{cx:0,cy:0,r:1.8,fill:'#e7bac0','data-pivot':1}));$('hud').innerHTML+='<br>編輯葉片 '+(activeBlade+1)+'／'+s.n+'（同步複製）';}
 $('motion').value=s.angle;$('pct').textContent=Math.round(s.angle)+'%';}
 function parts(film=false){let a=film?[]:[{id:'middle',name:'中層',d:platePath()},{id:'inner',name:'內層',d:carrierPath('inner')},{id:'outer',name:'外層',d:carrierPath('outer')}];for(let i=0;i<s.n;i++)a.push({id:(film?'film':'blade')+i,name:(film?'薄片':'葉片')+(i+1),d:film?filmD():bladeD()+circle(0,0,s.loose/2)});return a}
@@ -169,7 +169,7 @@ function thumb30(p){let pts=p.film.map(([x,y])=>[x*11,y*11]);let d=pts.map((q,i)
 const css30=document.createElement('style');css30.textContent=`.preset30{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 9px}.preset30 button{min-width:0;padding:3px 1px;font-size:10px;line-height:1.3;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px}.preset30 svg{display:block;width:100%;height:35px}.preset30 button.active{border-color:#9ce1c8}.presetTitle30{font-size:12px;font-weight:600;color:#b9e0df;margin:0 0 4px}`;document.head.append(css30);
 const panel30=panel;panel=function(){panel30();if(tab!==1)return;let div=document.createElement('div');let current=s.leafSub==='film'?s.filmPreset:s.woodPreset;div.innerHTML='<div class="presetTitle30">五葉片模板</div><div class="preset30">'+templates30.map(p=>`<button type="button" data-preset="${p.id}" class="${current===p.id?'active':''}" title="${p.desc}">${thumb30(p)}<span>${p.name}</span></button>`).join('')+'</div>';$('drawer').prepend(div);div.querySelectorAll('button').forEach(b=>b.onclick=()=>choosePreset30(b.dataset.preset));};
 // Subpage resets affect only the current component. Reset to its selected preset, otherwise original defaults.
-const tabs30=renderTabs;renderTabs=function(){tabs30();if(tab!==1)return;let b=$('reset');if(!b)return;b.onclick=()=>{stop30();let film=s.leafSub==='film';let p=templates30.find(x=>x.id===(film?s.filmPreset:s.woodPreset));if(film){if(p)presetFilm30(p);else{for(let k of ['filmNodes','filmScale','filmRot','filmX','filmY'])s[k]=structuredClone(defaults[k]);s.bezier=null;}for(let k of Object.keys(s.layout))if(k.startsWith('film'))delete s.layout[k];}else{if(p)presetWood30(p);else{for(let k of ['mode','custom','bodyScale','px','py','p','sector','woodNodes','woodBezier'])s[k]=structuredClone(defaults[k]);}for(let k of Object.keys(s.layout))if(k.startsWith('blade'))delete s.layout[k];}s.filmEdit=film?'film':'wood';invalidate30(false);panel();renderTabs();draw();};};
+const tabs30=renderTabs;renderTabs=function(){tabs30();if(tab!==1)return;let b=$('reset');if(!b)return;b.onclick=()=>{stop30();let film=s.leafSub==='film';let p=templates30.find(x=>x.id===(film?s.filmPreset:s.woodPreset));if(film){if(p)presetFilm30(p);else{for(let k of ['filmNodes','filmScale','filmRot','filmX','filmY'])s[k]=structuredClone(defaults[k]);s.bezier=null;}for(let k of Object.keys(s.layout))if(k.startsWith('film')||k.startsWith('bladeGroup'))delete s.layout[k];}else{if(p)presetWood30(p);else{for(let k of ['mode','custom','bodyScale','px','py','p','sector','woodNodes','woodBezier'])s[k]=structuredClone(defaults[k]);}for(let k of Object.keys(s.layout))if(k.startsWith('blade'))delete s.layout[k];}s.filmEdit=film?'film':'wood';invalidate30(false);panel();renderTabs();draw();};};
 const info30=infoText;infoText=function(){return info30()+(tab===1?'<p><b>五葉片模板：</b>五種輪廓依使用者提供的圖形概念重新設計，並非原圖尺寸或原機構的逆向複製。選模板會同時套用五片齒基部與薄膜、切換為參數化齒形，關閉輪廓同步，保留環件尺寸及齒輪參數。可繼續修改。分頁右側 ↺ 只重置目前物件至其模板初始輪廓，未選模板則還原原預設。薄膜與齒基部不會互相觸發重置。更改模板後，仍須檢查紅色干涉區、通光面積及試切結果。</p>':'')};
 
 
@@ -180,18 +180,79 @@ if(s.armNodes&&s.armNodes.length!==5){s.armNodes=null;delete s.layout.outer;}
 let baseBox31=null, cameras31={};const camera31=()=>cameras31[tab]||(cameras31[tab]={factor:1,dx:0,dy:0});
 function applyCamera31(){let c=camera31(),b=baseBox31;if(!b)return;let w=b[2]/c.factor,h=b[3]/c.factor;viewBox=[b[0]+b[2]/2+c.dx-w/2,b[1]+b[3]/2+c.dy-h/2,w,h];$('view').setAttribute('viewBox',viewBox.join(' '))}
 $('view').onwheel=e=>{e.preventDefault();let p=xy(e),c=camera31(),old=c.factor,next=clamp(old*Math.exp(-e.deltaY*.0015),.6,8),ratio=old/next,cx=viewBox[0]+viewBox[2]/2,cy=viewBox[1]+viewBox[3]/2;c.dx+=(p[0]-cx)*(1-ratio);c.dy+=(p[1]-cy)*(1-ratio);c.factor=next;applyCamera31()};
-// Contact candidates: exact segment proximity on sampled involute polylines. The radial cavity test distinguishes interference.
-let toothCache31=null;
-function ringSegments31(){let key=[s.R,s.z,s.pressure,s.backlash].join('|');if(toothCache31?.key===key)return toothCache31;let p=gear(s.R,s.z,true,0),cell=Math.max(.5,moduleSize()),grid=new Map(),segments=[];for(let i=0;i<p.length;i++){let a=p[i],b=p[(i+1)%p.length],seg={a,b,id:i};segments.push(seg);for(let x=Math.floor(Math.min(a[0],b[0])/cell);x<=Math.floor(Math.max(a[0],b[0])/cell);x++)for(let y=Math.floor(Math.min(a[1],b[1])/cell);y<=Math.floor(Math.max(a[1],b[1])/cell);y++){let k=x+':'+y;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(seg)}}return toothCache31={key,cell,grid,segments}}
-function closest31(p,cache){let x=Math.floor(p[0]/cache.cell),y=Math.floor(p[1]/cache.cell),best=null,d=Infinity;for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(let seg of cache.grid.get(i+':'+j)||[]){let a=seg.a,b=seg.b,dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1),q=[a[0]+dx*u,a[1]+dy*u],dist=Math.hypot(p[0]-q[0],p[1]-q[1]);if(dist<d){d=dist;best=seg}}return {d,seg:best}}
-function drawMesh31(){if(tab===4||s.meshColor31===false)return;let t=drive(),r=ringSegments31(),g=el('g',{id:'meshContact31','pointer-events':'none'}),paths=[[],[],[],[]],ringMarks=new Map(),tol=Math.min(.30,Math.max(.09,s.backlash/2+.06)),N=meshCache?.limits?.length||0,near=0,red=0;let base=s.mode==='generated'?gearSector().map(p=>woodLocal(p.map(v=>v/pitch()))):bladePoly();if(!N)return;const project=p=>tab===0?[Math.cos(s.yaw*rad)*p[0]-Math.sin(s.yaw*rad)*p[1],(Math.sin(s.yaw*rad)*p[0]+Math.cos(s.yaw*rad)*p[1])*Math.cos(s.pitchView*rad)]:p;const line=(a,b)=>'M'+project(a).map(fmt).join(',')+'L'+project(b).map(fmt).join(',');for(let i=0;i<s.n;i++){let P=transformPoly(base,i,t);for(let j=0;j<P.length-1;j++){let a=P[j],b=P[j+1],mid=mix(a,b,.5);if(Math.hypot(...mid)<s.R-3*moduleSize())continue;let q=rot(mid,-ra(t)),f=((Math.atan2(q[1],q[0])+2*TAU)%TAU)*N/TAU,idx=Math.floor(f),lim=meshCache.limits[idx]+(meshCache.limits[(idx+1)%N]-meshCache.limits[idx])*(f-idx),intr=Math.hypot(...q)-lim;let c=closest31(q,r),bad=intr>.06;if(!bad&&c.d>tol)continue;paths[bad?1:0].push(line(a,b));if(bad)red++;else near++;if(c.seg&&c.d<=Math.max(tol,Math.abs(intr)+.12)){let old=ringMarks.get(c.seg.id)||0;ringMarks.set(c.seg.id,Math.max(old,bad?2:1))}}}for(let [id,v] of ringMarks){let seg=r.segments[id];paths[v===2?3:2].push(line(rot(seg.a,ra(t)),rot(seg.b,ra(t))))}for(let i=0;i<4;i++)if(paths[i].length)g.append(el('path',{d:paths[i].join(''),fill:'none',stroke:i%2?'#ff625d':i===0?'#8cf4b6':'#f5da72','stroke-width':.40,'stroke-linecap':'round'}));$('view').append(g);if($('hud'))$('hud').innerHTML+=`<br><span style="color:#8cf4b6">葉片近接</span>／<span style="color:#f5da72">內齒近接</span>／<span style="color:#ff625d">侵入</span>（輪廓取樣）`}
-const draw31=draw;draw=function(){draw31();baseBox31=[...viewBox];applyCamera31();drawMesh31()};
+const draw31=draw;draw=function(){draw31();baseBox31=[...viewBox];applyCamera31()};
 // Keep a real file input inside the menu, rather than relying on select-change activation.
 const fileHandler31=$('upload').onchange;
 const panel31=panel;panel=function(){panel31();if(tab===1){let old=$('drawer').querySelector('[data-key="mode"]');if(old){let film=s.leafSub==='film',current=film?'目前薄膜':s.mode==='generated'?'參數化齒片':s.mode==='original'?'原始修改版輪廓':'已匯入輪廓',d=document.createElement('details');d.className='source31';d.innerHTML=`<summary>${current}</summary><div class="choices31">${film?'':`<button type="button" data-source="generated">參數化齒片</button><button type="button" data-source="original">原始修改版輪廓</button>${s.custom?.length?'<button type="button" data-source="custom">已匯入輪廓</button>':''}`}<label class="fileChoice31">匯入輪廓<input type="file" id="sourceFile31" accept=".svg,image/svg+xml" aria-label="匯入 SVG 輪廓"></label></div>`;old.replaceWith(d);d.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>{s.mode=b.dataset.source;s.layout={};layout=[];nodeSel=-1;segSel=null;save();panel();draw()});let f=d.querySelector('input');f.onchange=async()=>{let file=f.files[0];if(!file)return;uploadFilm=film;d.open=false;await fileHandler31(null,file);f.value=''};f.addEventListener('cancel',()=>{d.open=false});}}
-if([0,1,2,3].includes(tab)){let l=document.createElement('label');l.innerHTML=`齒面接觸著色<input type="checkbox" ${s.meshColor31!==false?'checked':''}>`;l.querySelector('input').onchange=e=>{s.meshColor31=e.target.checked;save();draw()};$('drawer').append(l)}if(tab===4){let fit=$('fitLayout');if(fit){let old=fit.onclick;fit.onclick=()=>{delete cameras31[4];old()}}let re=$('repack');if(re){let old=re.onclick;re.onclick=()=>{delete cameras31[4];old()}}}};
+if(tab===4){let fit=$('fitLayout');if(fit){let old=fit.onclick;fit.onclick=()=>{delete cameras31[4];old()}}let re=$('repack');if(re){let old=re.onclick;re.onclick=()=>{delete cameras31[4];old()}}}};
 $('tabs').addEventListener('click',e=>{if(e.target.closest('#reset'))delete cameras31[tab]},true);
-const info31=infoText;infoText=function(){return info31()+(tab===3?'<p>握把輪廓為左右鏡射的平滑三次貝茲曲線。拖曳任一側節點會同步鏡射，黃色接點沿外環圓周移動，與圓周相切。端點始終位於對稱軸。舊版自由多邊形握把將改用新曲線預設。</p>':'')+(tab===4?'':'<p>齒面著色：綠色為葉片輪廓近接、黃色為對應內齒輪廓近接、紅色為取樣侵入。近接門檻隨齒側間隙調整，僅為幾何候選接觸，並非證明能傳力或無干涉。可在設定中關閉。</p>')+'<p>滾輪以游標位置縮放（含排版）；排版的全部入鏡可還原視圖。</p>'};
+const info31=infoText;infoText=function(){return info31()+(tab===3?'<p>握把輪廓為左右鏡射的平滑三次貝茲曲線。拖曳任一側節點會同步鏡射，黃色接點沿外環圓周移動，與圓周相切。端點始終位於對稱軸。舊版自由多邊形握把將改用新曲線預設。</p>':'')+'<p>滾輪以游標位置縮放（含排版）；排版的全部入鏡可還原視圖。</p>'};
+
+
+// v0.32: grouped, aligned blade+film layouts and physical pin-hole cut paths.
+if(s.layoutVersion!==32){s.layout={};s.layoutVersion=32;save()}
+let layoutPose32=drive(), foreignHoles32=0, ownHoles32=0, edgePins32=0;
+function pinHoles32(i,t){
+  const P=filmPoly(),r=Math.max(0.01,s.loose/2),found=[];let edge=0;
+  for(let j=0;j<s.n;j++){
+    const q=j===i?[0,0]:toLocal(pivot(j,t),i,t);
+    // A through hole requires the complete cut circle to fit inside the film.
+    // Edge contact remains an interference, never converted into a notch.
+    if(pinEdgeContact(q,P,Math.max(1,r))){edge++;continue}
+    if(!inside(q,P))continue;
+    if(found.some(h=>Math.hypot(h.q[0]-q[0],h.q[1]-q[1])<2*r))continue;
+    found.push({q,j,own:j===i});
+  }
+  return {found,edge,d:filmD()+found.map(h=>circle(h.q[0],h.q[1],r)).join('')};
+}
+function groupedParts32(t){
+  const a=[{id:'middle',name:'中層',d:platePath()},{id:'inner',name:'內層',d:carrierPath('inner')},{id:'outer',name:'外層',d:carrierPath('outer')}];
+  foreignHoles32=0;ownHoles32=0;edgePins32=0;
+  for(let i=0;i<s.n;i++){
+    const f=pinHoles32(i,t), wood=bladeD()+circle(0,0,s.loose/2);
+    ownHoles32+=f.found.filter(h=>h.own).length;foreignHoles32+=f.found.filter(h=>!h.own).length;edgePins32+=f.edge;
+    a.push({id:'bladeGroup'+i,name:'葉片組 '+(i+1),kind:'group',d:wood+f.d,children:[{id:'blade'+i,kind:'wood',d:wood},{id:'film'+i,kind:'film',d:f.d}]});
+  }
+  return a;
+}
+makeLayout=function(){
+  let x=s.spacing,y=s.spacing,row=0;layoutPose32=drive();
+  layout=groupedParts32(layoutPose32).map(p=>{
+    const a=el('path',{d:p.d});$('view').append(a);let b=a.getBBox();a.remove();let w=b.width,h=b.height;
+    if(x+w+s.spacing>s.bedW&&x>s.spacing){x=s.spacing;y+=row+s.spacing;row=0}
+    let old=s.layout[p.id]||{},item={...p,bx:b.x,by:b.y,w,h,x,y,rot:0,...old};x+=w+s.spacing;row=Math.max(row,h);return item;
+  });
+};
+drawLayout=function(g){
+  if(!layout.length)makeLayout();g.append(el('rect',{x:0,y:0,width:s.bedW,height:s.bedH,fill:'#d8d5c7',stroke:'#a0b4bd','stroke-width':.4}));
+  layout.forEach((p,i)=>{
+    const group=el('g',{transform:layoutTransform(p),'data-part':i});g.append(group);
+    for(const c of p.children||[p]){
+      const film=c.kind==='film',a=addPath(group,c.d,film?'#477f87':'#aab8b7',film?.56:.95,selected===i?'#00766e':film?'#245e68':'#17212b',.2);a.dataset.part=i;
+    }
+  });
+};
+function layoutSVG32(){
+  if(!layout.length)makeLayout();
+  return layout.map(p=>{
+    const transform=layoutTransform(p);
+    if(p.children)return `<g id="${p.id}" transform="${transform}">${p.children.map(c=>`<path id="${c.id}" d="${c.d}" stroke="${c.kind==='film'?'#0000ff':'#000000'}"/>`).join('')}</g>`;
+    return `<path id="${p.id}" d="${p.d}" transform="${transform}"/>`;
+  }).join('');
+}
+exportLayout=function(){
+  if(tab!==4){tab=4;layout=[];renderTabs();panel();draw()}
+  svgFile('iris_grouped_layout',layoutSVG32(),s.bedW,s.bedH,`0 0 ${s.bedW} ${s.bedH}`);
+};
+exportPart=function(id){
+  if(!layout.length)makeLayout();
+  const items=layout.flatMap(p=>p.children||[p]),p=items.find(p=>p.id===id);if(!p)return;
+  const a=el('path',{d:p.d});$('view').append(a);let b=a.getBBox();a.remove();
+  svgFile('iris_'+id,`<path d="${p.d}"/>`,b.width+2,b.height+2,`${b.x-1} ${b.y-1} ${b.width+2} ${b.height+2}`);
+};
+const panel32=panel;panel=function(){panel32();if(tab===4){stop30();$('bottom').style.display='none';summary.style.display='none'}else{$('bottom').style.display='';summary.style.display=''}};
+const draw32=draw;draw=function(){draw32();if(tab===4){$('hud').innerHTML+=`<br>${s.n} 組葉片＋薄膜 · 轉軸穿孔 ${ownHoles32} 個 · 孔徑 Ø${s.loose.toFixed(2)} mm<br>外部插銷穿孔 ${foreignHoles32} 個（${(layoutPose32/rad).toFixed(1)}° 姿態）`;if(foreignHoles32)$('hud').innerHTML+='<br><span class="warn">其他插銷孔僅對應目前姿態，須檢查全行程，勿直接視為可製造。</span>';if(edgePins32)$('hud').innerHTML+=`<br><span class="warn">${edgePins32} 處插銷接觸薄膜邊緣，未產生孔。</span>`;}};
+const info32=infoText;infoText=function(){if(tab===4)return '<p>每片齒基與薄膜保留葉片編輯時的相對位置，組成一個可拖移、旋轉的零件組。下載 SVG 後可解群組；黑色為木板、藍色為薄膜。兩種材料必須分開切割，不可直接按整組疊合切割。</p><p>插銷完全通過薄膜且孔位不碰邊時，自動輸出鬆配合孔（預設 Ø2 mm）。本片 M2 轉軸孔固定在局部原點；其他插銷孔依進入排版或重新排版時的角度生成，僅供該姿態參考，可能需要避讓或長槽，不保證全行程可用。邊緣碰撞仍為干涉，不自動挖缺口。</p><p>預設 A4 直式；超界時請調整排版或板材。SVG 保持實尺寸，未套用切縫補償。</p>';return info32()};
 
 renderTabs();panel();draw();
 </script></html>
