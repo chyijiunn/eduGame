@@ -1,26 +1,8 @@
-# v0.61 驗收
+# SIM DRIVE v0.7 測試報告
 
-- `python tests/test_touch_garage.py`：Chromium 觸控模擬，390×844、844×390、768×1024、1024×768；真實 tap 事件逐一切換四種車，檢查車種、質量、選中狀態及關閉抽屜，均通過。
-- `python tests/test_garage.py` 與 `python tests/test_browser.py` 重跑通過，四車加速數值與 v0.6 一致。
-- 未在實體 iPhone Safari 重現或測試原故障。
-
-## 延續 v0.6 驗收
-
-- `node --check`：所有獨立 JS 通過。
-- `python tests/test_browser.py`：原 v0.5 交通、AI 完成檢查點、號誌、雙向碰撞、OSM 合成圖資、五種尺寸、固定小地圖比例尺及無 pageerror 均通過。玩家完賽仍以注入座標測試。
-- `python tests/test_garage.py`：車種／輪距與軸距、靜止載荷、4 秒全油門、制動至約 2.34 km/h 以下、分車保存／重新初始化、舊設定遷移、重置、競速紀錄分離、玩家輪胎參數不影響 AI 抓地倍率、四種額外裝置尺寸、無 pageerror 均通過。
-
-## 自訂物理定量測試
-測試場柏油、乾燥、各車型預設參數、無 AI 車流。先靜置 5 秒，4 秒全油門，再制動至速度 ≤0.65 m/s。制動初速不相同，不是同速煞車性能比較。
-
-|車種|總靜止載荷 N|4 秒 km/h|制動時間 s|
-|---|---:|---:|---:|
-|房車|13243|61.72|1.77|
-|跑車|11576|67.57|1.62|
-|休旅車|19129|61.95|2.17|
-|小型卡車|31392|49.18|1.91|
-
-四輪均接地，總載荷與 mg 相對誤差小於 2%，狀態有限。數值為本程式模型輸出，不是實車測量。
-
-## 測試方法與未驗證
-Chromium 依 index.html 順序內嵌模組、以 DOM 執行。HTTP 導航被環境政策阻擋，即使使用攔截的測試網址也無法導航；車庫遷移與重新初始化使用記憶體 Storage 模擬，不宣稱真實 LocalStorage 跨重新整理通過。尚未驗證 GitHub Pages 正式多檔部署、實際 IndexedDB 持久保存、iPhone Safari、Rapier WASM、真實台南圖資及 AI 長時間效能、極端參數與完整三維翻覆。未附真實台南資料，保留原圖資載入及授權機制。
+- Node 語法檢查全部 JS；Chromium DOM 內嵌腳本測試，並非正式部署 HTTP 或實機 Safari。
+- `test_browser.py`：交通、AI 完成路線、號誌、碰撞動量、檢查點注入、OSM 單行及私人道路、五種 viewport、小地圖比例尺；通過。
+- `test_garage.py`：四車靜止載荷、加速、煞車、模擬保存及遷移、改裝、競速 key、AI 獨立抓地；通過。晴天加速 4 秒：61.72、67.57、61.95、49.18 km/h，與前版一致。
+- `test_touch_garage.py`：四種手機／平板觸控尺寸，四車切換及抽屜；通過。
+- `test_environment.py`：120 步時鐘跨午夜、自動車燈、雨天各地面倍率、標線額外倍率、Web Audio context 運行及 RPM/負載/換檔目標、抽屜靜音與開關；通過。房車乾燥／雨天 4 秒加速分別 61.72／32.60 km/h（模型數值，非實車校準）。
+- 音效測試使用 Chromium Web Audio，未測實際音質及硬體輸出。真實城市長時效能、實際 IndexedDB 持久性、正式 GitHub Pages、Rapier WASM、實體 iPhone Safari 未驗證。未修改 GitHub。
