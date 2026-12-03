@@ -1,0 +1,6 @@
+'use strict';
+reset();setCamera(0);$('view').focus({preventScroll:true});dbOp('readonly',o=>o.get('last')).then(r=>{if(r&&!activeMap&&!rawMap&&simTime<2)applyCached(r)}).catch(()=>{});let last=performance.now(),ui=0;function frame(now){let dt=clamp((now-last)/1000,0,.08);last=now;fps=mix(fps,1/Math.max(dt,.001),.035);if(!paused){acc+=dt;let steps=0;while(acc>=DT&&steps<12){physics(DT);acc-=DT;steps++}}render(dt);ui+=dt;if(ui>.1){hud();ui=0}requestAnimationFrame(frame)}requestAnimationFrame(frame);
+// Diagnostics for local automated checks. Not used by simulation.
+window.driveLab={get state(){return {...car}},get wheels(){return wheel.map(w=>({...w}))},get scene(){return scene},get map(){return {expanded:mapExpanded,cssWidth:mapCssW,pixelsPerMeter:mapScale}},get input(){return {analog,analogDrive,padId}},get request(){return mapRequest()},get engine(){return engineMode},get config(){return {...cfg}},step(n=1){for(let i=0;i<n;i++)physics(DT);return {...car}},key(k,on){on?keys.add(k):keys.delete(k)},reset,load:acceptMap,pause(on){paused=on},terrain};
+
+if(document.documentElement.dataset.distribution==='modular')loadCatalog();else $('catalogStatus').textContent='單檔版：可匯入 osm.json 或使用 Overpass；預載城市請使用 ZIP 部署版。';
