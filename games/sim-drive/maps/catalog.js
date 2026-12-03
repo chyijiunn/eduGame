@@ -1,6 +1,6 @@
  'use strict';
 let mapCatalog=[];
-const catalogURL=new URL('maps/catalog.json',document.baseURI);
+const catalogURL=(()=>{try{return new URL('maps/catalog.json',document.baseURI)}catch{return null}})();
 function packageURL(path){
  if(typeof path!=='string'||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.json$/.test(path))throw Error('無效的圖資路徑');
  return new URL(path,catalogURL);
