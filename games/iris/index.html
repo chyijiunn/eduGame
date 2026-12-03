@@ -254,5 +254,59 @@ const panel32=panel;panel=function(){panel32();if(tab===4){stop30();$('bottom').
 const draw32=draw;draw=function(){draw32();if(tab===4){$('hud').innerHTML+=`<br>${s.n} 組葉片＋薄膜 · 轉軸穿孔 ${ownHoles32} 個 · 孔徑 Ø${s.loose.toFixed(2)} mm<br>外部插銷穿孔 ${foreignHoles32} 個（${(layoutPose32/rad).toFixed(1)}° 姿態）`;if(foreignHoles32)$('hud').innerHTML+='<br><span class="warn">其他插銷孔僅對應目前姿態，須檢查全行程，勿直接視為可製造。</span>';if(edgePins32)$('hud').innerHTML+=`<br><span class="warn">${edgePins32} 處插銷接觸薄膜邊緣，未產生孔。</span>`;}};
 const info32=infoText;infoText=function(){if(tab===4)return '<p>每片齒基與薄膜保留葉片編輯時的相對位置，組成一個可拖移、旋轉的零件組。下載 SVG 後可解群組；黑色為木板、藍色為薄膜。兩種材料必須分開切割，不可直接按整組疊合切割。</p><p>插銷完全通過薄膜且孔位不碰邊時，自動輸出鬆配合孔（預設 Ø2 mm）。本片 M2 轉軸孔固定在局部原點；其他插銷孔依進入排版或重新排版時的角度生成，僅供該姿態參考，可能需要避讓或長槽，不保證全行程可用。邊緣碰撞仍為干涉，不自動挖缺口。</p><p>預設 A4 直式；超界時請調整排版或板材。SVG 保持實尺寸，未套用切縫補償。</p>';return info32()};
 
+
+// v0.33: whole-film positioning in blade-local coordinates (not node editing).
+let filmTool33='nodes';
+const filmPosLimit33=200;
+function invalidateFilm33(){
+  layout=[];layoutFit=null;selected=-1;
+  for(const k of Object.keys(s.layout||{}))if(/^(bladeGroup|film|blade)\d+$/.test(k))delete s.layout[k];
+}
+function syncFilmFields33(){for(const k of ['filmX','filmY']){let e=$('drawer').querySelector(`[data-key="${k}"]`);if(e&&document.activeElement!==e)e.value=Number(s[k].toFixed(2));}}
+function setFilmTool33(tool){filmTool33=tool;nodeSel=-1;segSel=null;stop30();panel();draw()}
+const panel33=panel;panel=function(){
+  panel33();if(tab!==1||s.leafSub!=='film')return;
+  const controls=document.createElement('div');controls.className='filmTools33';
+  controls.innerHTML=`<div class="inlinebtns"><button type="button" id="filmMove33" class="${filmTool33==='move'?'active':''}">整片平移</button><button type="button" id="filmNodes33" class="${filmTool33==='nodes'?'active':''}">節點編輯</button></div>`;
+  const tools=$('nodeTools');if(tools){tools.before(controls);tools.style.display=filmTool33==='move'?'none':'';}else $('drawer').prepend(controls);
+  $('filmMove33').onclick=()=>setFilmTool33('move');$('filmNodes33').onclick=()=>setFilmTool33('nodes');
+  for(const k of ['filmX','filmY']){
+    const e=$('drawer').querySelector(`[data-key="${k}"]`);if(!e)continue;
+    e.min=-filmPosLimit33;e.max=filmPosLimit33;e.step='any';e.title='相對齒基部的局部座標，單位 mm';
+    e.oninput=()=>{if(e.value.trim()===''||!Number.isFinite(e.valueAsNumber)||!e.validity.valid)return;stop30();s[k]=e.valueAsNumber;invalidateFilm33();save();draw()};
+    e.onchange=()=>{e.value=Number(s[k].toFixed(2));};
+  }
+  const inp=$('sourceFile31');if(inp){const old=inp.onchange;inp.onchange=async e=>{if(!inp.files?.length)return;stop30();await old(e);filmTool33='move';invalidateFilm33();save();panel();draw();};}
+};
+const css33=document.createElement('style');css33.textContent=`.filmTools33{margin:6px 0}.filmTools33 button.active{background:#477d83;border-color:#9ce1c8}#view.filmMove33{cursor:move}#view.filmMove33 [data-movefilm33]{cursor:grab}#view.filmMove33.dragging33 [data-movefilm33]{cursor:grabbing}`;document.head.append(css33);
+const draw33=draw;draw=function(){
+  draw33();const v=$('view'),moving=tab===1&&s.leafSub==='film'&&filmTool33==='move';v.classList.toggle('filmMove33',moving);v.classList.toggle('dragging33',drag?.kind==='filmTranslate33');
+  if(!moving)return;
+  v.querySelector('#singleEditor')?.remove();
+  const t=drive(),g=el('g',{id:'filmMoveTargets33'});v.append(g);
+  // A hit region for each film, positioned exactly as in the assembly.
+  // Render the selected film last so overlapping flexible films are selectable.
+  const order=Array.from({length:s.n},(_,i)=>i).filter(i=>i!==activeBlade);order.push(activeBlade);
+  for(const i of order){const c=pivot(i,t),phi=bladePhi(i,t);const a=el('g',{transform:`translate(${c.join(' ')}) rotate(${phi/rad})`});g.append(a);
+    a.append(el('path',{d:filmD(),fill:'transparent',stroke:i===activeBlade?'#9ef0d9':'transparent','stroke-width':i===activeBlade?.45:.1,'stroke-linejoin':'round','pointer-events':'all','data-movefilm33':i}));
+  }
+};
+const pd33=$('view').onpointerdown,pm33=$('view').onpointermove,pu33=$('view').onpointerup,pc33=$('view').onpointercancel;
+$('view').onpointerdown=function(e){
+  if(tab===1&&s.leafSub==='film'&&filmTool33==='move'){
+    const hit=e.target.closest?.('[data-movefilm33]');if(!hit)return;
+    e.preventDefault();stop30();activeBlade=+hit.dataset.movefilm33;nodeSel=-1;segSel=null;
+    const t=drive();drag={kind:'filmTranslate33',i:activeBlade,t,start:toLocal(xy(e),activeBlade,t),x:s.filmX,y:s.filmY};
+    $('view').setPointerCapture(e.pointerId);draw();return;
+  }pd33(e);
+};
+$('view').onpointermove=function(e){
+  if(drag?.kind!=='filmTranslate33')return pm33(e);
+  const q=toLocal(xy(e),drag.i,drag.t);s.filmX=clamp(Math.round((drag.x+q[0]-drag.start[0])*100)/100,-filmPosLimit33,filmPosLimit33);s.filmY=clamp(Math.round((drag.y+q[1]-drag.start[1])*100)/100,-filmPosLimit33,filmPosLimit33);
+  invalidateFilm33();syncFilmFields33();draw();
+};
+function finishFilm33(e,fn){if(drag?.kind==='filmTranslate33'){drag=null;save();syncFilmFields33();draw();return}if(fn)fn(e)}
+$('view').onpointerup=e=>finishFilm33(e,pu33);$('view').onpointercancel=e=>finishFilm33(e,pc33);
+const info33=infoText;infoText=function(){return info33()+(tab===1&&s.leafSub==='film'?'<p><b>整片平移：</b>匯入後自動進入此模式；拖曳薄膜本體可調整相對齒基部的位置，其他葉片同步更新。也可直接輸入薄膜 X／Y（mm，葉片局部座標）。平移不改變貝茲輪廓、不移動齒基部及插銷。切換「節點編輯」可繼續修改形狀。排版及穿孔依新的貼合位置重建。</p>':'')};
 renderTabs();panel();draw();
 </script></html>
