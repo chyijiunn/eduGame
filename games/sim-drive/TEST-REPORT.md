@@ -1,4 +1,10 @@
-# v0.6 驗收
+# v0.61 驗收
+
+- `python tests/test_touch_garage.py`：Chromium 觸控模擬，390×844、844×390、768×1024、1024×768；真實 tap 事件逐一切換四種車，檢查車種、質量、選中狀態及關閉抽屜，均通過。
+- `python tests/test_garage.py` 與 `python tests/test_browser.py` 重跑通過，四車加速數值與 v0.6 一致。
+- 未在實體 iPhone Safari 重現或測試原故障。
+
+## 延續 v0.6 驗收
 
 - `node --check`：所有獨立 JS 通過。
 - `python tests/test_browser.py`：原 v0.5 交通、AI 完成檢查點、號誌、雙向碰撞、OSM 合成圖資、五種尺寸、固定小地圖比例尺及無 pageerror 均通過。玩家完賽仍以注入座標測試。
