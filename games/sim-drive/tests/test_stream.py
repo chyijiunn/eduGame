@@ -2,7 +2,7 @@ from pathlib import Path
 import json, os, re, zipfile
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
-html=(root/'sim_drive_v0.84.2.html').read_text()
+html=(root/'sim_drive_v0.84.2.1.html').read_text()
 m=json.loads((root/'maps/stream_demo/manifest.json').read_text()); tiles={k:json.loads((root/f'maps/stream_demo/tiles/{k}.json').read_text()) for k in m['tiles']}
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page(viewport={'width':1366,'height':768});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(html);p.evaluate('driveLab.pause(true)')
@@ -22,7 +22,7 @@ with sync_playwright() as pw:
  p.evaluate('setScene(test);driveLab.pause(true);streamTick(performance.now())');assert p.evaluate('$("streamHud").hidden');print('PASS legacy scene switch')
  assert not errors,errors
  # Editor with real file input & real zip download, synthetic inputs clearly marked only for test.
- e=b.new_page(accept_downloads=True);editor=(root/'map_editor.html').read_text();editor=re.sub(r'<script src="([^"\n]+)"></script>',lambda m:'<script>\n'+(root/m[1]).read_text()+'\n</script>',editor);e.set_content(editor);e.evaluate('d=>accept(d)',{'elements':tiles['3_3']['elements']});e.fill('#coords','23, 120');e.check('#confirm');e.click('#pack');assert e.is_enabled('#zip');
+ e=b.new_page(accept_downloads=True);editor=(root/'map_editor.html').read_text();editor=re.sub(r'<script src="([^"\n]+)"></script>',lambda m:'<script>\n'+(root/m[1]).read_text()+'\n</script>',editor);e.set_content(editor);e.click('[data-mode=geofabrik]');e.click('#geoAdvanced');e.evaluate('d=>accept(d)',{'elements':tiles['3_3']['elements']});e.fill('#coords','23, 120');e.check('#confirm');e.click('#pack');assert e.is_enabled('#zip');
  with e.expect_download() as dl:e.click('#zip')
  z=dl.value.path();zf=zipfile.ZipFile(z);assert zf.testzip() is None;assert 'tainan_custom/manifest.json' in zf.namelist();print('PASS editor ZIP CRC and manifest')
  b.close()

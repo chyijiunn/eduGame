@@ -1,3 +1,13 @@
+# v0.84.2.1 實際回歸測試
+
+- PASS `node --check tools/editor.js` / `maps/source-index.js`。
+- PASS `tests/test_sources_v0842.py`：Geofabrik 本機合成索引匯入、名稱篩選、有效官方 PBF 連結、錯誤格式、無 fetch；五種寬度及三頁籤顯示控制、選用高程面板、來源範圍限制；PMTiles 合成檔案、模擬 HTTP Range、ZIP 匯出、遊戲讀取。
+- PASS `tests/test_editor_flow_v0832.py`：六種寬度、44px 欄位、無橫向溢出、地名搜尋、模擬 Overpass 載入、預覽、分區、舊請求拒絕、遊戲搜尋。
+- PASS `tests/test_elevation.py`：合成高程、坡地、接縫、碰撞幾何與 ZIP 匯出匯入。
+- 外部 Geofabrik 下載、真實 PBF 轉換、Safari、Rapier WASM 和線上圖磚未重新驗證；不涉及遊戲物理或動態載入變更。無內建全球索引（改用官方目錄或手動匯入），不會把公共服務當背景查詢來源。
+
+以下為歷史紀錄，非本版重新執行的測試。
+
 # v0.84.2 新增測試（本版）
 
 - PASS `node --check maps/pmtiles-import.js`、`node --check tools/editor.js`、`python -m py_compile tools/pbf_convert.py`、`bash -n tools/convert_pbf_mac.command`。

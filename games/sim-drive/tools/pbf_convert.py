@@ -46,7 +46,7 @@ def cmdline():
     return p.parse_args()
 
 def interactive():
-    print('SIM DRIVE v0.84.2 ｜ PBF 離線圖資轉換\n請先下載 Geofabrik 的 .osm.pbf 檔。',flush=True)
+    print('SIM DRIVE v0.84.2.1 ｜ PBF 離線圖資轉換\n請先下載 Geofabrik 的 .osm.pbf 檔。',flush=True)
     def ask(label,default=None):
         v=input(label+(f' [{default}]' if default is not None else '')+'：').strip(); return v or default
     def dragged(s):
