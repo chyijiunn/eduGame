@@ -1,0 +1,39 @@
+'use strict';
+// Open-world provider adapter. No public Overpass background traffic by default.
+const SDExpand=(()=>{
+ const MAX_BYTES=8*1024*1024,MAX_SESSION=24,INTERVAL=15000;
+ let config={sources:[]},lastRemote=-Infinity,remoteCount=0;
+ const enabled=()=>!!$('autoExpand')?.checked;
+ function setConfig(c){if(c?.schema!==1||!Array.isArray(c.sources))throw Error('擴展來源格式錯誤');config=c;return c}
+ async function loadConfig(){if(location.protocol==='file:')return;try{let r=await fetch(new URL('cities/stream-sources.json',document.baseURI),{signal:AbortSignal.timeout(5000)});if(r.ok)setConfig(await r.json())}catch{}}
+ const finite=(v)=>Number.isFinite(v);
+ function sourceFor(m){return config.sources.find(p=>p.id===m.id&&p.version===m.version&&p.size===m.size&&p.cols===m.cols&&p.rows===m.rows&&Math.abs(p.origin?.lat-m.origin.lat)<1e-8&&Math.abs(p.origin?.lon-m.origin.lon)<1e-8&&p.url&&p.authorized===true)}
+ function apiFor(){try{let a=config.api;if(a?.authorized!==true||!a.url)return null;let host=new URL(a.url,document.baseURI).hostname;if(['overpass-api.de','overpass.private.coffee','overpass.kumi.systems','overpass.openstreetmap.fr'].includes(host))return null;return a}catch{return null}}
+ function canPromote(){return enabled()&&(!!apiFor()||config.sources.length>0)}
+ const key=(m,k)=>`expand-v1:${m.id}:${m.version}:${m.origin.lat}:${m.origin.lon}:${m.size}:${m.cols}:${m.rows}:${m.elevation?.reference??'flat'}:${m.elevation?.source??''}:${k}`;
+ function valid(t,k){if(t?.schema!==1||t.key!==k||!Array.isArray(t.elements)||t.elements.length>25000)throw Error('擴展區塊格式錯誤');return t}
+ function within(m,k){let [x,z]=k.split('_').map(Number);return SDTiles.valid(m,x,z)}
+ function bounded(m,k){let [x,z]=k.split('_').map(Number),b=SDTiles.box(m,x,z),a=SDTiles.unproject(m,b.minX,b.minZ),c=SDTiles.unproject(m,b.maxX,b.maxZ);return [a,c].every(p=>finite(p.lat)&&finite(p.lon)&&Math.abs(p.lat)<85&&Math.abs(p.lon)<179.95)&&Math.max(Math.abs(b.minX),Math.abs(b.maxX),Math.abs(b.minZ),Math.abs(b.maxZ))<=50000}
+ function boxQuery(m,k){let b=SDTiles.box(m,...k.split('_').map(Number)),a=SDTiles.unproject(m,b.minX-35,b.minZ-35),c=SDTiles.unproject(m,b.maxX+35,b.maxZ+35);return SDOSM.query([a.lat,a.lon,c.lat,c.lon].map(n=>n.toFixed(7)).join(','),40)}
+ async function json(url,signal,opts={}){let r=await fetch(url,{...opts,signal});if(!r.ok){let e=Error('圖資 HTTP '+r.status);e.status=r.status;throw e}if(Number(r.headers?.get('content-length'))>MAX_BYTES)throw Error('圖資超過單區 8 MB');let txt=await r.text();if(txt.length>MAX_BYTES)throw Error('圖資超過單區 8 MB');return JSON.parse(txt)}
+ function urlFor(p,k){let url=new URL(p.url.replace('{key}',k),document.baseURI);if(!['https:','http:'].includes(url.protocol)||url.protocol==='http:'&&url.hostname!=='localhost'&&url.hostname!=='127.0.0.1')throw Error('來源須使用 HTTPS');return url}
+ async function obtain(s,k,{manual=false}={}){let m=s.manifest,ck=key(m,k);if(!bounded(m,k))throw Error('超出原型 50 km 或座標有效範圍');let cached=(await dbOp('readonly',o=>o.get(ck)).catch(()=>null))?.data;if(cached){valid(cached,k);if(m.elevation){if(!cached.elevation||!SDElevation.matches(SDElevation.validate(cached.elevation),m.origin,SDTiles.box(m,...k.split("_").map(Number))))throw Error("快取高程不符，請清除圖資快取");}return cached}
+ let src=sourceFor(m),api=apiFor();if(!enabled()&&!manual)return null;if(!src&&!api&&!manual)return null;
+ if(remoteCount>=MAX_SESSION||performance.now()-lastRemote<INTERVAL)return null;
+ lastRemote=performance.now();remoteCount++;let controller=new AbortController(),abort=()=>controller.abort();s.controller.signal.addEventListener('abort',abort,{once:true});if(s.closed||s.controller.signal.aborted)abort();let timer=setTimeout(abort,90000),epoch=cacheEpoch;try{let tile=null;
+ if(src){try{tile=valid(await json(urlFor(src,k),controller.signal),k)}catch(e){if(e.status!==404||!api&&!manual)throw e}}
+ if(!tile){let endpoint=api?.url;if(!endpoint&&manual)endpoint=$('mapServer').value==='alternate'?'https://overpass.private.coffee/api/interpreter':'https://overpass-api.de/api/interpreter';if(!endpoint)return null;let u=urlFor({url:endpoint},k);u.searchParams.set('data',boxQuery(m,k));let raw=await json(u,controller.signal);if(raw.remark||!Array.isArray(raw.elements))throw Error('OSM 查詢不完整');tile=SDTiles.packExtension(raw,m,k)}
+ if(m.elevation){let b=SDTiles.box(m,...k.split('_').map(Number));if(tile.elevation){SDElevation.validate(tile.elevation);if(!SDElevation.matches(tile.elevation,m.origin,b))throw Error('擴展高程座標不符')}else{tile.elevation=await SDElevation.fetchGrid(m.origin,b,{signal:controller.signal,spacing:spacing(m)})}if(tile.elevation.source!==m.elevation.source||(tile.elevation.verticalDatum&&m.elevation.verticalDatum&&tile.elevation.verticalDatum!==m.elevation.verticalDatum))throw Error('高程來源不一致，需同一垂直基準');}
+ if(s.closed||controller.signal.aborted)throw Error('已取消');tile=valid(tile,k);if(epoch===cacheEpoch)await dbOp('readwrite',o=>o.put({data:tile,time:Date.now()},ck)).catch(()=>{});return tile;
+ }finally{clearTimeout(timer);s.controller.signal.removeEventListener('abort',abort)}}
+ // Common lattice: never alter the original seed surface; seam vertices use seed heights. Outside the seed, tiles share their raster edge samples.
+ function spacing(m){let g=m.elevation;return g?Math.min((g.bounds.maxX-g.bounds.minX)/(g.nx-1),(g.bounds.maxZ-g.bounds.minZ)/(g.nz-1)):25}
+ function elevation(s,keys,b){let m=s.manifest,g=m.elevation;if(!g)return null;if(keys.every(k=>within(m,k)))return g;
+ // Align every window to the original DEM's lattice, so seed triangles and shared vertices stay unchanged.
+ let dx=(g.bounds.maxX-g.bounds.minX)/(g.nx-1),dz=(g.bounds.maxZ-g.bounds.minZ)/(g.nz-1),q=g.bounds,loX=q.minX+Math.floor((b.minX-q.minX)/dx+1e-9)*dx,loZ=q.minZ+Math.floor((b.minZ-q.minZ)/dz+1e-9)*dz,hiX=q.minX+Math.ceil((b.maxX-q.minX)/dx-1e-9)*dx,hiZ=q.minZ+Math.ceil((b.maxZ-q.minZ)/dz-1e-9)*dz,nx=Math.round((hiX-loX)/dx)+1,nz=Math.round((hiZ-loZ)/dz)+1;
+ if(nx*nz>300000)throw Error('擴展高程超過網格上限');let heights=[];const contains=(e,x,z)=>x>=e.bounds.minX-1e-6&&x<=e.bounds.maxX+1e-6&&z>=e.bounds.minZ-1e-6&&z<=e.bounds.maxZ+1e-6;
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){let x=loX+i*dx,z=loZ+j*dz,e=g;if(!contains(g,x,z)){let sx=Math.max(b.minX,Math.min(b.maxX,x)),sz=Math.max(b.minZ,Math.min(b.maxZ,z)),[ix,iz]=SDTiles.tileAt(m,sx-1e-7,sz-1e-7);e=null;for(let [a,c] of [[ix,iz],[ix+1,iz],[ix,iz+1],[ix+1,iz+1]]){let t=s.tiles.get(SDTiles.key(a,c))?.elevation;if(t&&contains(t,sx,sz)){e=t;break}}if(!e&&contains(g,sx,sz))e=g;if(!e)throw Error('缺少擴展地形');}heights.push(SDElevation.height(e,x,z)+e.reference)}return SDElevation.validate({schema:1,origin:m.origin,bounds:{minX:loX,maxX:hiX,minZ:loZ,maxZ:hiZ},nx,nz,heights,reference:g.reference,source:g.source,attribution:g.attribution,verticalDatum:g.verticalDatum});}
+ function candidates(m,x,z,vx,vz,px,pz){let aheadX=px+vx*30,aheadZ=pz+vz*30,[ax,az]=SDTiles.tileAt(m,aheadX,aheadZ);let all=[];for(let j=z-3;j<=z+3;j++)for(let i=x-3;i<=x+3;i++){let k=SDTiles.key(i,j);if(within(m,k)||!bounded(m,k))continue;let b=SDTiles.box(m,i,j),distance=Math.hypot(Math.max(b.minX-px,0,px-b.maxX),Math.max(b.minZ-pz,0,pz-b.maxZ));if(distance>Math.max(150,Math.hypot(vx,vz)*30+100))continue;all.push({k,distance,score:Math.hypot(i-ax,j-az)+distance/m.size*.6})}return all.sort((a,b)=>a.score-b.score).map(a=>a.k)}
+ function rectangle(s,x,z){let best=[],score=-Infinity;for(let a=x-1;a<=x;a++)for(let b=x;b<=x+1;b++)for(let c=z-1;c<=z;c++)for(let d=z;d<=z+1;d++){let list=[];for(let j=c;j<=d;j++)for(let i=a;i<=b;i++)list.push(SDTiles.key(i,j));if(!list.every(k=>s.tiles.has(k)))continue;let value=list.length*10+list.filter(k=>s.active.includes(k)).length*.1;if(value>score){score=value;best=list}}return best}
+ return {enabled,loadConfig,setConfig,sourceFor,apiFor,canPromote,within,bounded,obtain,elevation,candidates,rectangle};
+})();
