@@ -1,3 +1,10 @@
+# v0.84.4.1 本次測試
+- PASS JavaScript 語法：tile-format.js、protomaps.js、expansion.js。
+- PASS `test_seam_v08441.py`：Chromium 以合成 MVT 二進位及替身 HTTP 補入 150 m 原始資料缺口、保留原始道路、避免重複中心線、不捏造缺失道路、使用新快取版本。
+- PASS `test_protomaps_v0844.py`：自動擴展、金鑰、快取替身及四種寬度 UI。
+- PASS `test_expansion.py`：授權來源、跨界、高程接縫、車輛狀態、快取替身、公共背景 API 禁用。
+- NOT TESTED：使用者實際 Praha 圖資、正式 Hosted 回應、Safari、真實 Rapier WASM、實際長距離 FPS。建築外框去重屬啟發式，並非完整多邊形匹配。
+
 # v0.84.4 本次測試
 - PASS `test_protomaps_v0844.py`：Chromium 合成 MVT 二進位及替身 HTTP，金鑰驗證、城市座標和舊訊息、無手動點擊的外擴展、區塊接入、近似資料來源紀錄、快取不含金鑰、清除金鑰、快取重用、320/390/768/1366 寬度城市同列、無 pageerror。
 - PASS `test_expansion.py`：授權來源、GPS 提升、跨界、高程接縫、狀態維持、快取替身、公共 API 背景禁止。
