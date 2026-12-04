@@ -14,3 +14,10 @@
 - `test_geocoder_v0831.py`：Chromium 1366、1024、816、768、390、320 px 六種視窗；桌面四欄同列、區塊三欄等寬等高 44px、無水平溢出、搜尋按鈕無邊框；Praha 實際內建資料離線填入、主遊戲中文別名填入、模擬 Photon abort 與掛起逾時後切換 Open-Meteo、兩來源無結果保留座標，無 page error。
 - `test_v081.py`：雙頁搜尋模擬回應、說明、OSM 資料檢驗、ZIP 匯出/匯入與模擬本機城市管理通過。
 - 真實服務：此環境 curl 兩個服務均 DNS 失敗，無法驗證真實 HTTP/CORS 或 Safari。Open-Meteo 備援主要城市地名，非完整地址搜尋；離線只有 Praha、Tainan。未修改物理、DEM、城市資料格式，也未重跑物理全部測試。
+
+# v0.83.2 補充驗收
+- Node 語法檢查 tools/editor.js、maps/geocoder.js 通過。
+- test_editor_flow_v0832.py：六種 Chromium 視窗、桌面欄位順序與 44 px、無水平溢出；Praha 離線選擇後未自動請求、經緯度按鈕只送出一次模擬 Overpass 請求、向量預覽與分區建立通過；改選台南時隱藏不重疊舊圖資、停用分區；Enter 載入、下載中顯示取消、選區改變拒絕過期回應、套用舊資料範圍復原、主遊戲搜尋通過。
+- test_geocoder_v0831.py（更新編輯器按鈕選擇器）：六尺寸、離線城市搜尋、模擬備援/逾時/無結果及主遊戲搜尋通過。
+- test_elevation.py（指向新版單檔）：合成高程、跨區接縫、地形碰撞幾何、相容模式下坡、高程 ZIP 匯出與遊戲匯入通過。
+- Overpass 真實網路、Safari、Rapier WASM 未重新驗證；本版僅調整地圖工具流程、共用搜尋掛載方式與版號，未更動城市格式或物理。其他舊回歸測試未全部重跑。

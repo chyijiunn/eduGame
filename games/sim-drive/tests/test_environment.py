@@ -2,7 +2,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os
 root=Path(__file__).resolve().parents[1]
-html=(root/'sim_drive_v0.83.html').read_text()
+html=(root/'sim_drive_v0.83.2.html').read_text()
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
  p=b.new_page(viewport={'width':1366,'height':768});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(html);p.evaluate('driveLab.pause(true);traffic.enabled=false;traffic.agents=[]')

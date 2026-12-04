@@ -2,7 +2,7 @@ from pathlib import Path
 import json, os
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
-html=(root/'sim_drive_v0.83.html').read_text();m=json.loads((root/'maps/stream_demo/manifest.json').read_text());tiles={k:json.loads((root/f'maps/stream_demo/tiles/{k}.json').read_text()) for k in m['tiles']}
+html=(root/'sim_drive_v0.83.2.html').read_text();m=json.loads((root/'maps/stream_demo/manifest.json').read_text());tiles={k:json.loads((root/f'maps/stream_demo/tiles/{k}.json').read_text()) for k in m['tiles']}
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page();p.set_content(html);p.evaluate('driveLab.pause(true)')
  p.evaluate('''d=>{window.tileFixture=d;window.store=new Map;window.requests=[];window.fail=new Set;dbOp=async(mode,fn)=>{let r=fn({get:k=>({result:store.get(k)}),put:(v,k)=>{store.set(k,v);return {result:k}}});return r.result};fetchPackageJSON=async(url,signal)=>{let k=url.pathname.split('/').pop().replace('.json','');requests.push(k);if(fail.has(k))throw Error('HTTP 404');return tileFixture[k]}}''',tiles)
