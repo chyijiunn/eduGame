@@ -2,7 +2,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os
 root=Path(__file__).resolve().parents[1]
-html=(root/'sim_drive_v0.82.html').read_text()
+html=(root/'sim_drive_v0.83.html').read_text()
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
  for w,h in [(390,844),(844,390),(768,1024),(1024,768)]:
@@ -18,7 +18,7 @@ with sync_playwright() as pw:
    assert p.evaluate('paused')
   assert not errors,errors
   p.locator('[data-vehicle=sport]').tap()
-  if w==390:p.screenshot(path=str(root.parent/'sim_drive_v0.82_mobile.png'))
+  if w==390:p.screenshot(path=str(root.parent/'sim_drive_v0.83_mobile.png'))
   p.locator('#shade').tap(position={'x':5,'y':h//2});assert not p.evaluate('paused')
   print('PASS touch taps, selected state, mass, drawer',w,h);c.close()
  b.close()
