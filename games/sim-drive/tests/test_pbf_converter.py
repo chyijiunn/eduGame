@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
  assert subprocess.run(cmd,capture_output=True).returncode!=0
  print('PASS 400 tiles, archive CRC, no overwrite, bridge and restriction metadata',flush=True)
  with sync_playwright() as pw:
-  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content((root/'sim_drive_v0.84.4.1.html').read_text());p.evaluate('driveLab.pause(true)')
+  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content((root/'sim_drive_v0.85.html').read_text());p.evaluate('driveLab.pause(true)')
   # Pass ZIP bytes through actual game importer, not manually parsed fixture JSON.
   p.evaluate('''async bytes=>{let a=await SDLocalCities.unzip(Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)).buffer);window.pack=a;await driveLab.startStreaming(a.manifest,null,a.tiles);driveLab.pause(true)}''',base64.b64encode(z.read_bytes()).decode())
   assert p.evaluate('driveLab.streaming.active.length===9 && scene.roads.length>0 && pack.manifest.tiles.length===400')
