@@ -188,3 +188,10 @@ PASS 150 m 合成接縫缺漏填補、原道路保留
 
 ## v0.85.2（本次實測）
 Chromium standalone：`tests/test_vertical_v0852.py` 全部通過（上下橋、地下道、地面穿越、跨窗、河谷橋、渲染無 pageerror）；`tests/test_junction_v0852.py` 通過（合成 T 匝道、斜向轉角、接合網格、對側護欄及上下層保留、接地）。Rapier 只驗證幾何生成，未執行真實 WASM。未取得使用者東門陸橋資料，無法確認實地高差及遮蔽問題；本次未改 Canvas 深度排序。
+
+## v0.88.1 驗收（本次）
+
+- Chromium `page.set_content` 內嵌單檔測試：地標搜尋位於座標前、Photon JSON 替身結果選擇與座標同步、Enter 送搜尋、不自動發送 Overpass、手動刷新使用新座標、HTTP 503 顯示、手動座標及城市座標更新後清除舊地標、Praha 離線代表點。320/390/768/1366 px 無 GPS 區橫向溢出，無頁面 JS 例外。未連線真實服務。
+- Chromium Canvas 備援：合成房屋 10 頂點、14 三角形、2 材質；匯入負索引 OBJ、MTL 基礎色、錯誤索引檔案保留上一模型，均通過。WebGL 被本環境禁用，未實測 GPU 繪製。
+- CLI 以本機啟動器替身驗證 legacy/modern、含空格路徑、來源 SHA-256、基本 GLB 標頭與拒絕既有輸出。這不是 OSM2World 的真實轉換；官方程式無法在此環境下載。GLB 替身只驗證標頭，不是完整 GLB。
+- node --check 修改之 JS、Python 語法檢查、ZIP 完整性檢查。既有物理、Rapier、Protomaps、實城、Safari 未做全面回歸，本版未改動核心程式。

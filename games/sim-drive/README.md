@@ -187,3 +187,11 @@ Chromium headless：合成水域，2.5 m 水深、河岸漸變、橋上不涉水
 ## v0.85.2 高架道路接合修正
 同座標節點（0.2 m 量化）且高程相符的道路交會處，裁切侵入連接道路的護欄，補齊轉角接合面；Rapier 網格與顯示共用護欄裁切結果，輪胎接地加入接合面。保留不同高程交叉道路及外側護欄。無需更新城市資料。
 限制：節點由座標推估，不是完整 OSM 拓樸驗證；不同高度的匝道接合、真實東門陸橋、車身遮蔽、Rapier WASM 尚未實測。
+
+## v0.88.1｜地標搜尋與 OSM2World 初步實驗
+
+主畫面 GPS 即時製圖（Overpass）依「01 搜尋地標 → 02 經緯度及範圍 → 03 下載圖資」排列。Photon 地標搜尋及原有非商業 Open-Meteo 城市地名備援；選擇結果後帶入座標，不自動發出 Overpass 查詢。經緯度仍可手動修改；城市載入後已選地標文字不再沿用舊座標。地標搜尋、GPS 下載、城市及背景擴展的狀態維持分離。
+
+新增 `osm2world_preview.html`、`tools/convert_osm2world_mac.command`、`tools/convert_osm2world.py`。從 Map Editor 或主畫面場景圖資開啟獨立實驗，使用自行安裝的 OSM2World 轉換原始圖資，OBJ/MTL 本機預覽及統計，GLB 留供後續。詳見 `tools/OSM2WORLD-GUIDE.md`。尚未接入駕駛地圖或物理。實際 OSM2World、WebGL、實城及 Safari 待驗證。
+
+更新時保留既有 `cities/`、自行安裝的 `libs/rapier/`、API Key、本機快取及 GA4。正式包僅保留最新版單檔備份，不含舊版 HTML、測試程式或測試圖片。已部署的舊檔不會被覆蓋操作自動刪除。
