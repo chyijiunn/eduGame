@@ -1,3 +1,20 @@
+# SIM DRIVE v0.84.2 — 統一地圖製作工具
+
+本版以 v0.84.1 為基礎，不變更車輛物理、分區讀取器與城市 ZIP schema。`map_editor.html` 改為 Geofabrik / PMTiles / Overpass 三種來源卡片，i 說明內有來源流程、限制與統一輸出說明。桌面四欄、手機自動換行。以 Geofabrik 為預設，來源選擇保存在本機。
+
+## 操作
+1. 選擇來源，搜尋地名或輸入 GPS，設定東西與南北長度（km），再選 250/500/1000 m 分區；系統自動計算區塊數，實際範圍向上對齊完整區塊。Overpass 模式限制每邊 1 km，非 OSM 本身的資料上限。每軸最多 50 區；區域不得跨越 ±180° 或 ±85°。
+2. Geofabrik：按尋找區域 PBF，依官方 GeoJSON 索引的角點及中心涵蓋關係列出區域（小至大），下載 PBF；官方區域頁可查看容量、日期。索引 CORS 或網路失敗時可匯入本機官方索引 JSON。這不是 PBF 解析器；仍需解壓版 `tools/convert_pbf_mac.command`（Python、Osmium、Node），或複製頁面生成的指令，先替換 PBF 路徑再執行。`--keep-json` 可保存原始資料及來源紀錄，再匯入地圖工具（80 MB 上限）。索引涵蓋選區不保證完整資料覆蓋。
+3. PMTiles：選本機 OSM .pmtiles 或具有使用權的 HTTPS Range URL（明確勾選授權）。支援 PMTiles v3 MVT、未壓縮 / gzip、Protomaps 相容圖層。使用來源最高 zoom（上限 z16、下限 z14），單次最多 128 個來源圖磚，讀取與解壓總量各限 96 MiB、單次 32 MiB、轉換物件限 250,000。拒絕整檔 HTTP 200，須 HTTP 206 及可讀 Content-Range；建議使用固定版本網址。若缺任一來源圖磚，拒絕假裝覆蓋完整（可能包含合法空圖磚，屬保守限制）。道路、建築、水域、部分土地利用轉為近似 OSM 形狀；圖磚邊界裁切、合成 ID、原始道路節點／轉向限制不可還原、建築內洞可能遺失，不能用來宣稱真實交通拓樸或完整碰撞。禁止未經授權把第三方服務當遊戲後端。尚無內建全球 PMTiles URL 或服務部署。
+4. Overpass：單次小範圍查詢，保留原有流程及檔案匯入。切換來源保留目前圖資，報告顯示實際來源，而非把舊資料改標成新來源。來源宣告範圍不足時，Overpass/PMTiles 禁止匯出超出範圍。
+5. 高程可選；核對範圍、建立分區，輸出 ZIP/JSON。`manifest.provenance` 和 `LICENSE.txt` 記錄圖資來源。解壓後城市資料夾放 `cities/`，將 catalog-entry.json 合併至 `cities/catalog.json`；也可直接在遊戲匯入 ZIP。非常大的 PBF 轉換成果若超過瀏覽器直接匯入限制，使用部署目錄。保持既有 cities/、libs/rapier/ 及使用者目錄，不必改舊城市資料。
+
+## 尚未完成
+真實 Geofabrik 索引連線、國家 PBF 擷取、官方／自架 PMTiles 的實際資料相容性、手機 Safari、真正 Rapier WASM、真實長距離運行與線上背景自動擴展仍待實測。PMTiles 本版只用於製圖，不接入遊戲擴展；v0.84.3 整合專用 PMTiles 與授權線上圖資庫，v0.84.4 實際驗收。測試詳見 TEST-REPORT.md；授權與規格見 LICENSES/MAP-SOURCES.md。
+
+---
+以下為歷史版本的說明（若有衝突以上方本版說明為準）。
+
 # SIM DRIVE v0.84.1 — PBF 離線圖資轉換
 
 新增 `tools/convert_pbf_mac.command` 與 `tools/pbf_convert.py`：使用電腦端 Osmium 擷取 Geofabrik / Planet OSM PBF 指定範圍，保留關聯與道路原始節點，再由 Node.js 共用現有分區程式建立城市 ZIP、部署資料夾、目錄項目及檢驗報告。詳細操作見 `tools/PBF-GUIDE.md`。未自動安裝工具、下載國家 PBF 或部署網路圖資庫；PBF 不在瀏覽器直接解析。可選擇附上同範圍高程 JSON；否則平面。使用者自訂 cities/ 與 libs/rapier/ 須保留。本版尚未驗證真實大型 PBF，使用前請先從 2–5 km 範圍試做。

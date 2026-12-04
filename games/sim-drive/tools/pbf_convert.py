@@ -46,7 +46,7 @@ def cmdline():
     return p.parse_args()
 
 def interactive():
-    print('SIM DRIVE v0.84.1 ｜ PBF 離線圖資轉換\n請先下載 Geofabrik 的 .osm.pbf 檔。',flush=True)
+    print('SIM DRIVE v0.84.2 ｜ PBF 離線圖資轉換\n請先下載 Geofabrik 的 .osm.pbf 檔。',flush=True)
     def ask(label,default=None):
         v=input(label+(f' [{default}]' if default is not None else '')+'：').strip(); return v or default
     def dragged(s):
@@ -100,13 +100,18 @@ def run(a):
                 for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
                 digest=h.hexdigest()
         now=datetime.datetime.now(datetime.timezone.utc)
-        provenance={'filename':src.name,'sha256':digest,'sourceUrl':a.source_url or None,'convertedAt':now.isoformat(),'extraction':'pre-extracted XML' if a.xml else 'osmium smart + tags-filter','requestedBBox':bounds(a.lat,a.lon,a.size,a.cols,a.rows),'extractBBox':None if a.xml else bbox,'coverageVerified':False,'elements':count}
+        provenance={'method':'osm-xml' if a.xml else 'pbf','filename':src.name,'sha256':digest,'sourceUrl':a.source_url or None,'convertedAt':now.isoformat(),'extraction':'pre-extracted XML' if a.xml else 'osmium smart + tags-filter','requestedBBox':bounds(a.lat,a.lon,a.size,a.cols,a.rows),'extractBBox':None if a.xml else bbox,'coverageVerified':False,'elements':count}
         opts=dict(lat=a.lat,lon=a.lon,size=a.size,cols=a.cols,rows=a.rows,id=a.id,name=a.name,version=now.strftime('%Y%m%dT%H%M%S')+'-'+digest[:8],source='OpenStreetMap',provenance=provenance)
         if a.elevation: opts['elevation']=json.loads(a.elevation.read_text())
         cfg=work/'config.json';cfg.write_text(json.dumps(opts,ensure_ascii=False))
         print('3/4 建立 SIM DRIVE 分區（Node.js）',flush=True);subprocess.run([node,'--max-old-space-size=3072',str(HERE/'pbf_pack.cjs'),str(raw),str(cfg),str(stage)],check=True)
         report=json.loads((stage/'conversion-report.json').read_text()); print('4/4 建立部署目錄與 ZIP',flush=True)
-        if a.keep_json: shutil.copyfile(raw,stage/'raw-osm.json')
+        if a.keep_json:
+            # Insert provenance without re-parsing or retaining a large data object.
+            with (stage/'raw-osm.json').open('wb') as out_raw, raw.open('rb') as in_raw:
+                if in_raw.read(1)!=b'{': raise ValueError('raw JSON 格式錯誤')
+                out_raw.write(b'{"provenance":'+json.dumps(provenance,ensure_ascii=False).encode('utf-8')+b',')
+                shutil.copyfileobj(in_raw,out_raw)
         # Existing browser importer limits both ZIP and uncompressed JSON to 160 MB and individual JSON to 30 MB.
         report['directZip']=False
         if report['jsonBytes']<158_000_000 and report['maxJsonBytes']<30_000_000:

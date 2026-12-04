@@ -1,3 +1,14 @@
+# v0.84.2 新增測試（本版）
+
+- PASS `node --check maps/pmtiles-import.js`、`node --check tools/editor.js`、`python -m py_compile tools/pbf_convert.py`、`bash -n tools/convert_pbf_mac.command`。
+- PASS `tests/test_sources_v0842.py`：Geofabrik 合成 GeoJSON 多邊形／內洞／巢狀區域查找與連結；圖資來源切換、範圍限制、分區大小獨立控制。獨立 Python 編碼的合成 gzip PMTiles v3 MVT（根目錄、葉目錄、道路、橋梁、負 layer 隧道、建築、水域）實際經 Chromium File API 解碼，建立城市 ZIP、CRC 完整性、來源 metadata；既有遊戲分區載入器成功開啟 ZIP 並生成道路。模擬 HTTP Response 串流驗證 206 Range 讀取、拒絕 HTTP 200 整檔下載；非真實網路服務測試。
+- PASS `tests/test_editor_flow_v0832.py`、`tests/test_geocoder_v0831.py`：1366/1024/816/768/390/320 六寬度，44px 控制、無橫向溢出；地名搜尋、選擇、下載、預覽、分區、舊請求作廢；布拉格離線搜尋、Photon 失敗與逾時替代（模擬 API）。
+- PASS `tests/test_pbf_converter.py`：400 區合成 XML → PBF 工具共用後端（不經 Osmium）→ ZIP → 遊戲，固定步進跨區、9 區啟用與最多 25 區預讀。SKIP 真實 PBF round trip：未安裝 Osmium。
+- PASS `tests/test_expansion.py`、`tests/test_expansion_retry.py`：原有擴展、接縫、車輛狀態、重試、退避及快取替身；未修改遊戲引擎。
+- 尚未驗證：真實 Geofabrik 網路與國家 PBF，真實 Protomaps 或自架 PMTiles，Safari，Rapier WASM，實地長距離駕駛及 IndexedDB 持久化。此次新增 PMTiles 僅製圖轉換；未部署任何新線上圖資庫，公共 Overpass 仍不作背景服務。未修改 GitHub。
+
+以下為歷史紀錄，非本版重新執行的測試。
+
 # v0.84.1 新增測試（本版）
 
 - PASS `python -m py_compile tools/pbf_convert.py`、`node --check tools/pbf_pack.cjs`、`bash -n tools/convert_pbf_mac.command`。
