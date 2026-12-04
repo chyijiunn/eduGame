@@ -1,3 +1,13 @@
+# v0.84.3 測試紀錄（本次）
+- PASS `test_archive_range.py`：實際生成 PMTiles v3 custom JSON 二進位、模擬 206 Range、sidecar 配對、種子外擴展、高程接縫、HUD 隱藏、相容物理跨界、替身快取重用。
+- PASS `test_expansion.py`：授權靜態來源、原始 GPS 提升、跨界及高程、快取替身、公共背景端點禁止。
+- PASS `test_expansion_retry.py`：手動 502/429、冷卻與重試成功接入。
+- PASS `test_stream.py`：既有分區預載、去重、工作集合、固定步長跨區、安全邊界、ZIP。
+- BLOCKED `test_archive_http.py`：Chromium localhost 導航被管理員策略禁止（ERR_BLOCKED_BY_ADMINISTRATOR），沒有實際 HTTP 或 IndexedDB 持久性證據。
+- `test_sources_v0842.py` 本次執行逾時，未宣稱通過；最新版 Map Editor v0.84.2.2 保留。一般 MVT PMTiles 近似擴展、靜態 JSON 新封裝選項、真實遠端服務、Rapier WASM、實際 Praha 與 Safari 未完整驗證。
+- 以上合成圖資不等同真實城市。未修改 GitHub；未內附使用者城市。
+
+## 先前版本紀錄
 # v0.84.2.1 實際回歸測試
 
 - PASS `node --check tools/editor.js` / `maps/source-index.js`。

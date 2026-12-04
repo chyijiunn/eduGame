@@ -1,3 +1,7 @@
+# SIM DRIVE v0.84.3
+
+本版動態擴展：專用 PMTiles／靜態 JSON、城市側錄 expansion.json，自動預讀；左上分區 HUD 移除，僅保留右側。保留 v0.84.2.2 BBBike Map Editor，既有 cities/ 不變。操作詳見 [STREAM-GUIDE.md](STREAM-GUIDE.md)。正式線上圖資庫未部署；既有城市外圍需有授權來源。
+
 # SIM DRIVE v0.84.2.1 — 圖資來源頁籤與 Geofabrik 流程簡化
 
 本版以 v0.84.2 為基礎，不變更車輛物理、分區讀取器與城市 ZIP schema。`map_editor.html` 改為三個頁籤，只顯示當前來源需要的操作。共用流程移至 i 說明最上方。以 Geofabrik 為預設，來源選擇保存在本機。Geofabrik 不再從網頁 fetch 區域索引，也不顯示自動尋找 PBF 或重複的指令。
