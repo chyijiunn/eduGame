@@ -134,3 +134,6 @@ PASS 150 m 合成接縫缺漏填補、原道路保留
 - 未重新執行 test_stream_http.py（此前 HTTP 導航受限）及 test_environment.py（環境子系統未改）。
 - 未驗證公用服務可持續使用，故預設不作背景請求。手動下載需遵守該服務政策，正式發布請配置授權來源。
 - 不包含 cities/；未修改 GitHub，未部署任何伺服器。使用者自建圖資與已安裝 Rapier 套件須保留。
+
+## v0.85.2（本次實測）
+Chromium standalone：`tests/test_vertical_v0852.py` 全部通過（上下橋、地下道、地面穿越、跨窗、河谷橋、渲染無 pageerror）；`tests/test_junction_v0852.py` 通過（合成 T 匝道、斜向轉角、接合網格、對側護欄及上下層保留、接地）。Rapier 只驗證幾何生成，未執行真實 WASM。未取得使用者東門陸橋資料，無法確認實地高差及遮蔽問題；本次未改 Canvas 深度排序。
