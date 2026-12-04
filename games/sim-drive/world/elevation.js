@@ -1,6 +1,6 @@
 'use strict';
 function groundHeight(s,x,z){return SDElevation.height(s?.elevation,x,z)}
-function attachElevation(s,g){if(!g){prepareVerticalRoads(s);return s;}SDElevation.validate(g);if(!SDElevation.matches(g,s.origin,s.bounds))throw Error('高程網格與城市座標或範圍不符');s.elevation=g;prepareVerticalRoads(s);return s}
+function attachElevation(s,g){if(!g){prepareWater(s);prepareVerticalRoads(s);preparePiers(s);return s;}SDElevation.validate(g);if(!SDElevation.matches(g,s.origin,s.bounds))throw Error('高程網格與城市座標或範圍不符');s.elevation=g;prepareWater(s);prepareVerticalRoads(s);preparePiers(s);return s}
 // Foundation and roof share a horizontal datum; sample each edge at exact terrain triangle crossings.
 const buildingGroundCache=new WeakMap();
 function terrainEdge(s,a,b){
@@ -15,7 +15,7 @@ function terrainEdge(s,a,b){
 function buildingGround(s,b){let old=buildingGroundCache.get(b);if(old&&old.grid===s.elevation)return old;let edges=b.pts.map((p,i)=>terrainEdge(s,p,b.pts[(i+1)%b.pts.length])),base=0;if(s.elevation){base=-Infinity;for(const edge of edges)for(const p of edge)base=Math.max(base,p.y)}let result={grid:s.elevation,edges,base,roof:base+b.h};buildingGroundCache.set(b,result);return result}
 function drawBuildingFoundation(b,g){for(const edge of g.edges)for(let i=1;i<edge.length;i++){let a=edge[i-1],c=edge[i];if(g.base-Math.min(a.y,c.y)<.015)continue;face([v(a.x,a.y-.08,a.z),v(c.x,c.y-.08,c.z),v(c.x,g.base,c.z),v(a.x,g.base,a.z)],shadeColor(b.color,.72))}}
 let terrainDrawOffset=null;
-function drawElevationGround(s){let g=s.elevation,b=s.bounds,range=210;for(let c of SDElevation.cells(g,{minX:Math.max(b.minX,car.x-range),maxX:Math.min(b.maxX,car.x+range),minZ:Math.max(b.minZ,car.z-range),maxZ:Math.min(b.maxZ,car.z+range)})){let [a,d,e,f]=SDElevation.vertices(g,c).map(p=>v(p[0],p[1]-.025,p[2]));for(let tri of [[a,e,d],[d,e,f]])for(let poly of terrainPolygons(s,tri))face(poly,'#89938a',-5)}}
+function drawElevationGround(s){let g=s.elevation,b=s.bounds,range=210;for(let c of SDElevation.cells(g,{minX:Math.max(b.minX,car.x-range),maxX:Math.min(b.maxX,car.x+range),minZ:Math.max(b.minZ,car.z-range),maxZ:Math.min(b.maxZ,car.z+range)})){let [a,d,e,f]=SDElevation.vertices(g,c).map(p=>v(p[0],p[1]-.025,p[2]));for(let tri of [[a,e,d],[d,e,f]])for(let sub of waterTriangle(s,tri))for(let poly of terrainPolygons(s,sub))face(poly,'#89938a',-5)}}
 function elevationLabel(s){let g=s?.elevation;if(!g)return '平面地形 · 未取得高程';let b=g.bounds;return `${g.source} · 網格 ${((b.maxX-b.minX)/(g.nx-1)).toFixed(1)} m × ${((b.maxZ-b.minZ)/(g.nz-1)).toFixed(1)} m · 非測量精度`}
 function updateElevationUI(){if(!$('elevationStatus'))return;let s=scene;const el=$('elevationStatus');el.textContent=elevationLabel(s);$('fetchElevation').disabled=s.kind!=='city'||!!s.streaming||!!elevationJob||!!activeMap;$('fetchElevation').hidden=!!s.elevation||!!s.streaming||s.kind!=='city';$('cancelElevation').hidden=!elevationJob;$('elevationCredit').hidden=!s.elevation;$('elevationCredit').textContent=s.elevation?'高程：'+s.elevation.source:'';$('elevationCredit').title=s.elevation?.attribution||'';}
 let elevationJob=null;
