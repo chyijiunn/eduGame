@@ -1,3 +1,9 @@
+# v0.84.0.1 測試追加
+
+實際執行：test_expansion_retry.py（502、429、Retry-After、冷卻期不發請求、重試同區塊、成功擴展）；test_expansion.py（原有擴展與坡地連續性）；test_stream.py（分區、跨界、記憶體及安全邊界）；test_stream_transport.py（靜態檔案、快取與缺圖）。全部通過。HTTP 回應與 IndexedDB 為替身，真實 Overpass、Safari 和 Rapier WASM 未實測。
+
+以下為 v0.84 的原始驗收紀錄。
+
 # SIM DRIVE v0.84 驗收報告
 
 測試日期：2026-12-04。Chromium / Playwright；外部網路服務用替身，測試資料為合成，不是台南或布拉格。
