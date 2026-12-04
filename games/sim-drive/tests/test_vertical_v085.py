@@ -3,7 +3,7 @@ import os
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page(viewport={'width':1280,'height':800});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content((root/'sim_drive_v0.85.html').read_text());p.evaluate('driveLab.pause(true);openVerticalTest();driveLab.pause(true);traffic.enabled=false;traffic.agents=[]')
+ b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page(viewport={'width':1280,'height':800});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content((root/'sim_drive_v0.85.1.html').read_text());p.evaluate('driveLab.pause(true);openVerticalTest();driveLab.pause(true);traffic.enabled=false;traffic.agents=[]')
  print('scene',p.evaluate('({roads:scene.roads.length,vertical:scene.vertical.length,cut:scene.portalCuts.length,spawn:car})'))
  assert p.evaluate('''()=>Math.abs(verticalSupport(scene,-60,0,1,false).h)<.001&&Math.abs(verticalSupport(scene,-60,0,7,false).h-5.5)<.001&&Math.abs(verticalSupport(scene,60,0,-4,false).h+5.5)<.001&&verticalSupport(scene,60,0,1,false).h===0''');print('PASS independent bridge, surface, tunnel levels at crossing')
  assert p.evaluate('''()=>{let r=scene.roads.find(r=>r.id===2);return Math.abs(roadY(scene,r,-60,-100))<.001&&Math.abs(roadY(scene,r,-60,-50)-4.5)<.001&&Math.abs(roadY(scene,r,-60,0)-5.5)<.001&&portalAt(scene,60,90)&&!portalAt(scene,60,0)}''');print('PASS connected approaches, 9% relative grade, portal and covered interior')

@@ -1,3 +1,30 @@
+# v0.85.1 測試
+
+Chromium / Playwright，單檔建置；合成圖資，非實際 Praha。
+
+```text
+scene {'roads': 11, 'vertical': 92, 'cut': 24, 'spawn': {'x': -60, 'z': -135, 'y': 0.7100000000000002, 'yaw': 0, 'vx': 0, 'vz': 0, 'vy': 0, 'wy': 0, 'pitch': 0, 'roll': 0, 'wp': 0, 'wr': 0, 'steer': 0, 'rpm': 900, 'gear': 1, 'shift': 0, 'slip': 0, 'ax': 0, 'az': 0, 'hit': 0}}
+PASS independent bridge, surface, tunnel levels at crossing
+PASS connected approaches, 9% relative grade, portal and covered interior
+PASS Rapier deck/rail/roof/portal mesh generation (not WASM)
+PASS terrain opening clips physical and rendered ground
+PASS continuous deck profile
+PASS custom physics drives up bridge {'z': 5.022225088562745, 'y': 6.109673100893264, 'max': 6.145877339488928}
+PASS custom physics drives down tunnel {'z': -0.050121432674013255, 'y': -4.89031802681129, 'min': -4.9392404515537205}
+PASS surface drive underneath bridge and above tunnel without teleporting
+PASS stable bridge height across overlapping stream windows
+PASS pedestrian bridge independent of valley terrain; unequal banks
+PASS full valley crossing under custom physics {'z': 180.1121050130326, 'y': 2.608828191955824, 'min': 6.622826816242966, 'max': 7.6772760141950664}
+PASS provisional overlapping bridge datum reused
+PASS render without page errors
+PASS Protomaps 模擬 HTTP 二進位 MVT 自動擴展、金鑰清除、快取及 UI 四寬度
+PASS 150 m 合成接縫缺漏填補、原道路保留
+```
+
+未驗證：實際 Praha／查理大橋、真實 Rapier WASM、Safari、跨視窗兩岸資料不完整時的所有情境。橋塔通道未修改。
+
+---
+
 # v0.85 測試報告
 
 實測環境：本機 Chromium / Playwright，合成地圖、固定步長相容物理、模擬遠端服務。未使用真正的 Protomaps 金鑰或真實 Praha，也未取得 Rapier WASM 執行環境。

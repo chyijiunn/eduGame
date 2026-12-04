@@ -14,10 +14,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with path.open('rb') as f:f.seek(a);self.wfile.write(f.read(b-a+1))
         else:super().do_GET()
 with tempfile.TemporaryDirectory() as tmp:
-    t=pathlib.Path(tmp);site=t/'site';site.mkdir();shutil.copy(ROOT/'sim_drive_v0.85.html',site/'index.html')
+    t=pathlib.Path(tmp);site=t/'site';site.mkdir();shutil.copy(ROOT/'sim_drive_v0.85.1.html',site/'index.html')
     # use the exact production partitioner to build a larger source city
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);ctx=browser.new_context();p=ctx.new_page();p.route('**/*',lambda r:r.abort() if not r.request.url.startswith('http://127.0.0.1:') else r.continue_());p.set_content((ROOT/'sim_drive_v0.85.html').read_text());p.evaluate('driveLab.pause(true)')
+        browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);ctx=browser.new_context();p=ctx.new_page();p.route('**/*',lambda r:r.abort() if not r.request.url.startswith('http://127.0.0.1:') else r.continue_());p.set_content((ROOT/'sim_drive_v0.85.1.html').read_text());p.evaluate('driveLab.pause(true)')
         packed=p.evaluate('''()=>{let o={lat:50.088,lon:14.42},geo=(x,z)=>SDTiles.unproject({origin:o},x,z),raw={elements:[{type:'way',id:33,tags:{highway:'residential',name:'fixture street'},geometry:[geo(-1240,0),geo(1240,0)]}]};let p=SDTiles.pack(raw,{...o,size:500,cols:5,rows:3,id:'fixture',name:'Fixture',version:'test-v1',source:'OSM synthetic fixture'}),b={minX:-1250,maxX:1250,minZ:-750,maxZ:750},l=SDElevation.layout(o,b,25);p.manifest.elevation={...l,schema:1,reference:100,source:'fixture',attribution:'synthetic',heights:Array.from({length:l.nx*l.nz},(_,i)=>100+(b.minX+i%l.nx*l.dx)*.01)};return p}''')
         z=t/'full.zip'
         with zipfile.ZipFile(z,'w') as f:
