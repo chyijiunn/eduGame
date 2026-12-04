@@ -1,3 +1,20 @@
+# v0.85.3 驗收
+
+Chromium Playwright，單檔版 set_content；實際 WASM、Safari、真實城市未驗證。
+
+| 測試 | 結果 |
+|---|---|
+| test_swap_bike_v0853.py | PASS：高架原地換車、方向和時間保留、雙輪接地靜態載荷、加速煞車、換回汽車 |
+| test_bridge_connections_v0853.py | PASS：同名橋面中間原始無 bridge 標籤路段、不同寬度、地面交叉獨立、共點 layer 1/2 高度一致、部分分區重建後 1.8 m 高度保留 |
+| test_junction_v0853.py | PASS：匝道入口護欄開放，對側保留，交叉層級獨立，接合網格 |
+| test_vertical_v0853.py | PASS：深河谷跨橋、地下道、橋下、兩岸高差、跨窗與網格幾何 |
+| test_garage_v0853.py | PASS：四種既有車輛、保存與競速分離、四尺寸 UI（Storage 替身） |
+| test_protomaps_v0853.py | PASS：合成 MVT 二進位、HTTP 回應替身、自動下載、快取、金鑰清除與 UI |
+
+限制：未取得使用者實際 Praha 與台南圖資；本版不宣稱現實案例已通過。重機平衡是輔助模型，不代表真實動力學。Canvas 非完整深度緩衝，仍可能遮蔽。
+
+---
+
 # v0.85.1 測試
 
 Chromium / Playwright，單檔建置；合成圖資，非實際 Praha。
