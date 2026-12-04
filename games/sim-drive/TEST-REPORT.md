@@ -21,3 +21,11 @@
 - test_geocoder_v0831.py（更新編輯器按鈕選擇器）：六尺寸、離線城市搜尋、模擬備援/逾時/無結果及主遊戲搜尋通過。
 - test_elevation.py（指向新版單檔）：合成高程、跨區接縫、地形碰撞幾何、相容模式下坡、高程 ZIP 匯出與遊戲匯入通過。
 - Overpass 真實網路、Safari、Rapier WASM 未重新驗證；本版僅調整地圖工具流程、共用搜尋掛載方式與版號，未更動城市格式或物理。其他舊回歸測試未全部重跑。
+
+# v0.83.3 補充驗收
+- Node --check：maps/osm.js、maps/storage.js、maps/catalog.js、world/ground.js、world/elevation.js、engine/rapier.js 通過。
+- test_combined_elevation.py：Chromium 模擬 OSM 與 DEM 來源、IndexedDB 替身；單鍵載入／完整快取無重複請求、地形失敗保留 OSM／手動補高程寫回 GPS 快取、取消不改場景、斜坡建築水平屋頂、基礎牆頂底高度、Rapier 外牆碰撞幾何及非平面網格對角線取樣通過，無 page error。
+- test_elevation.py：合成 DEM 解碼／插值／坡度重力／跨區／ZIP 實際匯出匯入通過。
+- test_rapier_adapter.py：Rapier API 替身的靜態碰撞體與 AI 生命週期通過；非真實 WASM。
+- test_stream.py：跨區、去重、物理連續性、舊場景與 ZIP 測試通過。
+- 未實測實際 AWS/Overpass、Safari、布拉格真實建築外觀、持久 IndexedDB、Rapier WASM；非分區網站預載整合未單獨進行 HTTP 實測。原始 OSM 檔案直接匯入及分區 ZIP 不主動補下載整座城市。其他舊測試未全部重跑。

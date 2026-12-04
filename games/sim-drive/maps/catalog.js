@@ -17,9 +17,9 @@ async function loadCatalog(){
  await refreshLocalCities();
 }
 async function loadPackaged(){
- if(activeMap)return;let entry=mapCatalog.find(e=>e.id===$('packagedMap').value);if(!entry)return;
+ if(activeMap||elevationJob)return;let entry=mapCatalog.find(e=>e.id===$('packagedMap').value);if(!entry)return;
  const job={controller:new AbortController(),cancelled:false,started:Date.now()};activeMap=job;
- const controls=['fetchMap','refreshMap','importMap','clearCache','loadPackaged'];controls.forEach(id=>$(id).disabled=true);
+ const controls=['fetchMap','refreshMap','importMap','clearCache','loadPackaged','fetchElevation','importStream'];controls.forEach(id=>$(id).disabled=true);
  let timer=setTimeout(()=>job.controller.abort('timeout'),60000),tick;try{
  $('mapProgress').hidden=false;$('loadingMapHud').hidden=false;
  const update=()=>{$('mapElapsed').textContent=' 已等待 '+Math.floor((Date.now()-job.started)/1000)+' / 60 秒';$('loadingMapHud').textContent='載入預載城市中'};update();tick=setInterval(update,250);
@@ -27,8 +27,8 @@ async function loadPackaged(){
  if(entry.local){await startStreaming(entry.local,"local:",null,job.controller.signal);return}if(entry.manifest){let url=packageURL(entry.manifest,entry.base),manifest=await fetchPackageJSON(url,job.controller.signal);await startStreaming(manifest,url,null,job.controller.signal);return}let data;if(entry.file)data=await fetchPackageJSON(packageURL(entry.file,entry.base),job.controller.signal);else{if(!entry.parts.length||entry.parts.length>16)throw Error('分件數量無效');let parts=await Promise.all(entry.parts.map(p=>fetchPackageJSON(packageURL(p,entry.base),job.controller.signal)));if(parts.some(p=>!Array.isArray(p.elements)||p.remark))throw Error('分件不完整');let seen=new Map;for(const part of parts)for(const e of part.elements){let k=e.type+':'+e.id;if(seen.has(k)&&JSON.stringify(seen.get(k))!==JSON.stringify(e))throw Error('分件內存在衝突的 OSM ID：'+k);seen.set(k,e)}data={elements:[...seen.values()]};}
  if(job.controller.signal.aborted||job.cancelled)throw Error('已取消');if(data.remark)throw Error('圖資包含未完成查詢訊息');
  data={...data,simDrivePackage:{id:entry.id,name:entry.name,source:'OSM',version:entry.version||'未指定'}};
- acceptMap(data);await rememberMap(data,null,'網站預載 '+entry.id);$('mapmsg').textContent+='\n來源：網站預載圖資 · '+entry.name+'（未使用 Overpass）';
+ clearTimeout(timer);clearInterval(tick);let result=await prepareCityElevation(data,job);if(job.cancelled||job.controller.signal.aborted)throw Error('已取消');acceptMap(data,result.built);activeMapRequest=null;await rememberMap(data,null,'網站預載 '+entry.id);showElevationWarning(result.warning);$('mapmsg').textContent+='\n來源：網站預載圖資 · '+entry.name+'（未使用 Overpass）';
  }catch(e){$('mapmsg').textContent=job.cancelled?'已取消，原場景保持不變。':'預載圖資失敗：'+e.message+'。若尚未放入圖資，請先從原版匯出 osm.json，放入 cities/ 並登記目錄，或直接匯入。原場景保持不變。';$('catalogStatus').textContent=$('mapmsg').textContent}
- finally{clearTimeout(timer);clearInterval(tick);$('mapProgress').hidden=true;$('loadingMapHud').hidden=true;activeMap=null;controls.forEach(id=>$(id).disabled=false);$('loadPackaged').disabled=!mapCatalog.length}
+ finally{clearTimeout(timer);clearInterval(tick);$('mapProgress').hidden=true;$('loadingMapHud').hidden=true;activeMap=null;controls.forEach(id=>$(id).disabled=false);$('loadPackaged').disabled=!mapCatalog.length;let warning=$('elevationStatus').textContent;updateElevationUI();if(warning.startsWith('高程未取得'))$('elevationStatus').textContent=warning}
 }
 $('loadPackaged').onclick=loadPackaged;

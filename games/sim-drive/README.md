@@ -47,3 +47,9 @@
 
 ## 測試
 `python tools/build_single.py` 生成備用單檔。`python tests/test_v081.py`、`python tests/test_stream.py`、`python tests/test_stream_transport.py`、`python tests/test_browser.py`、`python tests/test_environment.py`、`python tests/test_garage.py`、`python tests/test_touch_garage.py`。`test_stream_http.py` 是允許 HTTP 導航的環境選用測試，此執行環境阻止導航，未完成。詳見 TEST-REPORT.md。
+
+## v0.83.3 — 主遊戲單鍵載入高程、坡地建築地基
+- 主遊戲手動「載入地圖＋高程」先讀 OSM 快取或下載 OSM，再使用同一城市 origin/bounds 自動補高程；成功後才切換場景。兩種資料一併存入同一 GPS 快取。完整快取不再請求網路；啟動自動恢復舊快取不主動下載。重新下載會更新兩種資料。取消下載保留原場景；高程失敗仍可使用平面 OSM，顯示原因並提供補下載／重試（寫回原 GPS 快取）。OSM 與高程各自有等待上限，高程 120 秒。
+- 非分區網站預載城市也自動取得缺少的高程；已匯入的分區 ZIP 沿用內附高程。舊分區地圖無高程請使用 Map Editor 取得並重新匯出，未自動下載整座大城市。直接匯入原始 OSM JSON 仍可使用補下載。地圖工具的獨立高程流程不變。
+- 建築輪廓沿高程網格邊界和三角對角線精確取樣；水平樓層與屋頂以輪廓最高點為基準，低側補基礎牆延伸至地面以下 0.08 m；Rapier 外牆碰撞以相同基準與分段地表下限建立。碰撞仍是分段矩形近似，並非實測地基；尚未支援架空、城門、多層道路、建築分部或屋頂形狀。地表源可能包含建築／植被等 DSM 偏差，且畫面為 Canvas painter 近似，實際城市視覺尚待驗證。
+- 舊地圖格式不變。部署 ZIP 不含 cities/；若自行安裝 libs/rapier/ 請保留。新單檔為 sim_drive_v0.83.3.html，舊 standalone 可選擇刪除（不影響 index.html）。

@@ -4,7 +4,7 @@ import os, math, mimetypes
 root=Path(__file__).resolve().parents[1]
 # Inline DOM test with in-memory Storage stand-in: browser navigation blocked by policy.
 import json
-html=(root/'sim_drive_v0.83.2.html').read_text()
+html=(root/'sim_drive_v0.83.3.html').read_text()
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']); context=b.new_context(viewport={'width':1366,'height':768});errors=[]
  def launch(stored):
