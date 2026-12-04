@@ -1,20 +1,26 @@
-# v0.88.1：OSM2World 整合實驗
+# v0.88.2 精細模型分區指南
 
-目標：測試原始 OSM → 外部建模工具 → 可預覽模型的工作流程。此版**不**將模型放入駕駛場景，沒有地理配準或碰撞模型轉換，不會更改既有城市或道路。下一階段才加入真實城市模型的配準、分塊和匯入。
+## 已有大型 OBJ（推薦先用此方式）
+1. 保留 OBJ 及同目錄 MTL（本版只讀 Kd 顏色，不使用貼圖）；不必再下載 OSM。
+2. 找到原城市的 `cities/praha/manifest.json`。如果在城市 ZIP 中，先解壓縮。不要選 tiles/0_0.json。
+3. 桌面建立空的 `praha_models` 父資料夾（至少保留數 GB 額外磁碟空間，建議 5–10 GB 以上；依實際頂點、三角面而異）。
+4. 執行 `tools/partition_city_model_mac.command`（Python 3.8+），依序拖入 OBJ、manifest.json、praha_models，選 1（建物）或 2（全部）。建物篩選依 OBJ 的 Building/BuildingPart 群組命名，並不保證適用所有 OSM2World 版本。若無資料，重新選 2 或使用 --groups 自訂正規式；若原點／北向不明，程式拒絕猜測。
+5. 輸出 `praha_models/visual/visual.json` 和 GLB 檔案。請選擇整個 visual 資料夾，不要只選單個 GLB。進入遊戲、先載入同一城市，再開「場景圖資／精細 3D 模型（實驗）」並選取本機 visual 資料夾。先疊加檢查位置，確認後才選「近區建築替換」。若未顯示，查看模型狀態、移動到有覆蓋處。模型目錄與城市 ID、版本、座標不一致時拒絕載入。
+6. 若希望網站直接按需下載，可在核對授權與檔案總量後將 `visual/` 放在該城市 manifest.json 旁，例如 `cities/praha/visual/`。啟用精細模型後讀取。無需修改 catalog.json。注意 GitHub Pages 網站總量與流量，不宜直接部署未驗證的大型輸出。
 
-## Mac 使用方式
+## 可選命令列
+`python3 tools/partition_city_model.py --obj /path/model.obj --manifest /path/praha/manifest.json --output /path/new/visual --buildings-only`
 
-1. 至 https://osm2world.org/download/ 下載官方 OSM2World 並安裝其要求的 Java（依所選版本文件）。解壓後保留官方材質及啟動檔；本包不含 Java、OSM2World 或其素材。
-2. 保留 BBBike 的原始 `.osm.gz`、`.osm`，或先將 Geofabrik 的大型 `.osm.pbf` 裁成小範圍。不要用已簡化的 Protomaps MVT 取代原始圖資。建議先測 250–500 m；實際複雜度取決於建物及材質數。
-3. 在解壓後的正式部署包 `tools/` 雙擊 `convert_osm2world_mac.command`，依提示拖入官方啟動檔、原始圖資及輸出資料夾。需 Python 3。若 macOS 不允許雙擊，可在終端機執行 `bash tools/convert_osm2world_mac.command`。只使用可信任的官方啟動檔。
-4. 預設輸出 `osm2world_model.obj`，若有 MTL 檔一併保留。可改選 GLB；GLB 暫供下一階段，這版預覽僅支援 OBJ。新版 CLI 若需要 `convert` 子命令，選 CLI 2；舊版選 CLI 1。
-5. Map Editor 或遊戲「場景圖資」點「3D 模型實驗」，先選 MTL（如有）再選 OBJ。可拖曳旋轉及縮放。顯示原始模型尺寸、頂點及三角形數。WebGL 上限 300,000 三角形、500,000 頂點及 60 MB OBJ；Canvas 備援上限 20,000 三角形，建議縮小區域或降低模型 LOD。MTL 只讀取 Kd 顏色，不載入貼圖。非三角面以扇形拆解，凹多邊形可能不正確。
-6. 來源 JSON 保存原始檔名、SHA-256、模型檔名、格式及署名。尚未保存地理投影、原點、垂直基準或物件配對；不能用這版進行實際城市碰撞推估。
+`--model-origin LAT LON`、`--north negative-z`（或 positive-z）：僅在確知來源座標時使用。預設採 OBJ 標頭，東向 +X，北向依標頭。`--vertical ground-relative`（預設：逐頂點加原城市地形高度；會使坡地建物變形）或 `--vertical city-local`（已知與城市相同垂直基準時使用）；`--y-offset` 可調已知高度偏移。水平為局部近似尺度與平移，不是完整攝影測量配準或任意 CRS 轉換。模型檔案採小區格、三角面中心分配，每 500m 物理區細分 25 格，GLB 每檔最多 50,000 三角形；不裁切跨界長三角形，沒有紋理、完整材質或網格簡化。輸出不覆蓋既有資料夾；失敗時可選新路徑。若上次中斷留下 .partial，確認無需使用後自行移除。
 
-命令列：`python3 tools/convert_osm2world.py --launcher /path/to/osm2world.sh --source /path/to/map.osm.gz --output /path/to/new/model.obj --cli legacy`。新版使用 `--cli modern`。輸出或來源紀錄已存在會拒絕覆寫。轉換器只在本機啟動使用者已安裝的官方程式，不上傳圖資、不自行下載套件、不修改城市 ZIP；原工具可能有自己的資料存取行為，須依其設定確認。
+## 新城市：原始 OSM 分批轉換（實驗）
+`tools/batch_city_model_mac.command` 需要官方 OSM2World、Java、Python 3、osmium-tool（Mac: `brew install osmium-tool`）。依序選啟動檔、原始 OSM/PBF、城市 manifest、輸出父資料夾。預設先轉中心一格，輸入 ALL 才處理全部；每格增加 50m 邊界，預設 LOD 2，分批裁取 complete_ways、獨立執行 OSM2World、將三角面按中心歸入本格。可能缺少 relation 成員，分批模型之間可能有接縫。真正 osmium/OSM2World 分批流程尚未實測。使用已完成 OBJ 的方式不需要 osmium、Java。
 
-## 授權及限制
+`convert_osm2world_mac.command` 已加入 GZIP/BZIP2 自動解壓縮、無空格暫存輸入輸出路徑、新舊 CLI 初步自動辨識、Java Heap 估計（約實體記憶體一半，上限 32g，可自訂）、LOD 0–4、非空 OBJ 面及 GLB 長度檢查。官方啟動器仍可能覆寫 Java 參數；如自動判斷失敗請明確選新版 2。
 
-OSM © OpenStreetMap contributors，ODbL：https://www.openstreetmap.org/copyright 。OSM2World 官方：https://osm2world.org/ ；文件：https://osm2world.org/docs/ ；新版 CLI：https://osm2world.org/blog/2025/02/24/cli-subcommands/ 。程式碼及素材開放授權不代表所有輸出都可無條件轉散布，發布前需核對所選版本、材質及圖資的個別授權與署名義務。正式包未附第三方模型或素材。
-
-本次實際驗證：本地轉換啟動器替身、舊/新 CLI 參數、檔名含空格、輸出保護、來源雜湊與基本 GLB 標頭檢查；Canvas 2D 預覽合成 OBJ、MTL、負索引與錯誤檔案處理。未執行真正的 OSM2World（環境不能下載本體），未驗證實際 OSM2World 匯出相容性、WebGL GPU、Safari、真實 Praha 或材質貼圖。合成模型不是 OSM2World 成果。
+## 遊戲端限制
+- 只支援此工具生成的 GLB subset，不接受任意外部 GLB/3D Tiles。視覺與物理分離，不能修復原橋面斷裂或碰撞。
+- 原生 Canvas 混合原型，精細半徑依負載 45/30/20/12m 自動縮小，每幀至多 12,000 面；每個視覺區至多 250,000 面，至多 4 個鄰近區快取。超限或下載失敗保持原模型。資料密集時仍可能無法呈現精細模型或效能不佳。並非網格 LOD 簡化或 GPU WebGL 完整渲染。
+- 選用建築替換僅做近似輪廓範圍比對，對密集相鄰建築或缺漏可能誤判，預設關閉，特別建物不替換。請先驗證疊加座標。
+- OSM © OpenStreetMap contributors / https://www.openstreetmap.org/copyright ; OSM2World / https://osm2world.org/ 。發布前核對原始 OSM ODbL、來源署名、生成模型與素材授權；本版不含外部模型或素材。
+- 真實 1.47 GB Praha、最新 OSM2World、Safari 與完整 WebGL 均未驗收。本機處理不會自行上傳檔案。
