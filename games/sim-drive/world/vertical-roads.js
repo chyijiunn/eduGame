@@ -1,6 +1,6 @@
 'use strict';
 // v0.85. Source layer is ordinal, NOT a measured altitude. All dimensions below are model estimates.
-function roadLevel(t){let l=Number(t.layer)||0;const yes=k=>t[k]&&t[k]!=='no'&&t[k]!=='false'&&t[k]!=='0';if(yes('tunnel')&&t.tunnel!=='building_passage')return -Math.max(1,Math.min(3,Math.abs(l)));if(yes('bridge'))return Math.max(1,Math.min(3,Math.abs(l)));if(yes('covered')||t.tunnel==='building_passage')return 0;return Math.round(clamp(l,-3,3))}
+function roadLevel(t){let l=Number(t.layer)||0;const yes=k=>t[k]&&t[k]!=='no'&&t[k]!=='false'&&t[k]!=='0';if(yes('tunnel')&&t.tunnel!=='building_passage')return -Math.max(1,Math.min(3,Math.abs(l)));if(yes('bridge'))return Math.max(1,Math.min(3,Math.abs(l)));return Math.round(clamp(l,-3,3))}
 const VR_GRADE=.09,VR_CLEAR=5.5,VR_ROOF=4.5;
 function roadProjection(r,x,z){let dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,t=clamp(((x-r.a.x)*dx+(z-r.a.z)*dz)/(dx*dx+dz*dz||1),0,1);return {t,d:Math.hypot(x-mix(r.a.x,r.b.x,t),z-mix(r.a.z,r.b.z,t))}}
 function roadNodeKey(p){return Math.round(p.x*5)+','+Math.round(p.z*5)}

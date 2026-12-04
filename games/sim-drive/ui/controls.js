@@ -9,4 +9,4 @@ const pad=$('steerPad');function releasePad(){let id=padId;padId=null;analog=ana
 function padMove(e){let r=pad.getBoundingClientRect(),reach=(r.width-38)/2-3,x=(e.clientX-r.left-r.width/2)/reach,y=(e.clientY-r.top-r.height/2)/reach,len=Math.hypot(x,y),scale=1/Math.max(1,len);x*=scale;y*=scale;const dead=.09,mag=Math.min(1,len),response=mag>dead?(mag-dead)/(1-dead)/mag:0;analog=x*response;analogDrive=-y*response;$('steerKnob').style.transform=`translate(${x*reach}px,${y*reach}px)`}pad.addEventListener('pointerdown',e=>{e.preventDefault();if(padId!==null||paused)return;$('view').focus({preventScroll:true});padId=e.pointerId;pad.setPointerCapture(padId);padMove(e)});pad.addEventListener('pointermove',e=>{if(e.pointerId===padId)padMove(e)});for(let ev of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(ev,e=>{if(e.pointerId===padId)releasePad()});
 
 
-$('verticalTest').onclick=openVerticalTest;
+$('verticalTest').onclick=openVerticalTest;$('buildingTest').onclick=openBuildingTest;

@@ -1,3 +1,17 @@
+# v0.86 測試紀錄
+
+本次在 Chromium / Playwright 中測試單檔版，測試場與道路資料為合成；Protomaps 使用 MVT 二進位替身服務。未測 Safari、真實 Rapier WASM 或真實 Praha/台南圖資。
+
+- `test_buildings_v086.py`：城門拱口、兩側保留碰撞、車輛穿越城門及架空建物（到 z=45.0134 m）、原輪廓扣除架空分部、屋頂/碰撞網格有限且索引有效、標記騎樓開放側、中庭、普通建物不任意挖孔。通過。初次騎樓案例將指定開放側放在遠離外牆的一側而失敗，修正測試圖資使指定開放側與外牆相符後通過。
+- `test_vertical_v086.py`：橋隧、跨河、地形切口、不同高度獨立、跨窗高程及 Rapier 網格生成通過。
+- `test_junction_v086.py`：匝道口護欄、對側保留、橋面接合網格通過。
+- `test_bridge_connections_v086.py`：橋段推估與分區延續通過。
+- `test_swap_bike_v086.py`：重機雙輪、煞車、原地換車通過。
+- `test_protomaps_v086.py`：MVT 替身背景下載、金鑰、快取及四寬度 UI 通過。
+- 新建物 mesh 未進行實際 Rapier 碰撞測試；自訂物理僅為高度區間與平面接觸近似。真實城門、轉彎通道、短或不完整來源、複雜屋頂及跨分區建物效能仍待驗證。
+
+## 歷史版本測試
+
 # v0.85.3 驗收
 
 Chromium Playwright，單檔版 set_content；實際 WASM、Safari、真實城市未驗證。

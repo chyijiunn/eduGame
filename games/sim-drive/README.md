@@ -1,3 +1,15 @@
+# SIM DRIVE v0.86 — 建築通道與立體建物
+
+- 更新方式：覆蓋程式檔，保留 `cities/` 與自行安裝的 `libs/rapier/`。不改城市 ZIP schema、GA4 或 API Key 設定；原有圖資可直接使用，若來源缺少標籤則不保證辨識。
+- 新增 `world/buildings.js`：建物通道依 `tunnel=building_passage`、`covered=arcade/colonnade/yes` 與實際穿越線段推估；城門/橋塔/拱門可從確實穿越的道路推估開口。非城門的普通建物不因道路靠近而開洞。通道仍須有來源道路，不能任意穿越所有建物。城門以七段近似拱形，`maxheight:physical` 優先、其次 `maxheight`，否則使用 4.5 m（城門）或 3.5 m（其他通道）的推估基準；寬度依來源或道路推估。現實通行權不因自由探索而改變。
+- `min_height` / `building:min_level`、`building:part`、`building=roof` 支援架空。完全位於外輪廓的分部從輪廓扣除；未覆蓋區域保留。multipolygon building 外環與內環重建，保留中庭。來源缺失或非完整多邊形時仍可能無法建模。
+- `roof:shape`：flat、gabled、skillion、hipped、pyramidal；依 `roof:height`、`roof:levels`、方向等推估。複雜或未支援形狀維持平頂；非工程尺寸。支援有標記且直線穿越的騎樓，來源指定開放側且距建築邊界足夠近時開放側面並推估柱子；未標記騎樓仍為舊視覺示意。
+- 特殊建物使用共同的體積描述產生 Canvas 面與 Rapier 網格；相容模式以車身高度區間及平面分片近似碰撞，無完整剛體頂面接地；Rapier 加入零附加質量的車艙碰撞體以考慮淨空，實際 WASM 未驗證。Canvas 仍是深度排序近似，部分遮蔽瑕疵可能存在。
+- 場景新增「建築通道測試場」，不需 API Key。舊版橋梁、Protomaps、重機與原地換車保留。真實 Praha 查理大橋與台南東門陸橋尚未驗收，橋面斷差未宣稱修好。建築幾何不虛構缺失的道路。
+- 標籤參考：https://wiki.openstreetmap.org/wiki/Tag:tunnel%3Dbuilding_passage 、https://wiki.openstreetmap.org/wiki/Key:building:part 、https://wiki.openstreetmap.org/wiki/Key:roof:shape 。圖資授權仍見 LICENSES/。
+
+## 歷史版本說明
+
 # SIM DRIVE v0.85.3 — 原地換車、重機與橋段接合
 
 - 車庫換車與車種參數重置均保持 x/z、朝向及所在道路高程，停止速度並重建輪胎/物理狀態；競速取消，不回起點。
