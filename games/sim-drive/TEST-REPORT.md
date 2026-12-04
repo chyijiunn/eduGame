@@ -1,3 +1,11 @@
+# v0.84.1 新增測試（本版）
+
+- PASS `python -m py_compile tools/pbf_convert.py`、`node --check tools/pbf_pack.cjs`、`bash -n tools/convert_pbf_mac.command`。
+- PASS `python tests/test_pbf_converter.py`：自製 10 × 10 km 道路格網 XML → Python/Node 轉換 → 400 個 500 m 區塊、ZIP CRC、拒絕覆寫，保留橋梁標籤、道路節點、含內環的水域及轉向限制關聯。
+- PASS Chromium：實際遊戲 ZIP 解碼器載入 400 區合成包，初始 9 區啟用、預讀工作集合 ≤25，固定步進行駛越過 500 m 區界；無 pageerror。整個匯入包仍保留於測試的 JS bundle，不能將工作集合大小當成整機記憶體或長距離效能驗證。
+- SKIP PBF round trip：環境無 osmium CLI，Geofabrik 網址 DNS 無法解析。實際 PBF 擷取、Homebrew 安裝、真實地圖容量、Safari、Rapier WASM、實際網路及持久 IndexedDB 未驗證。下次裝有 Osmium 時，同一測試會額外做 synthetic XML→PBF→轉換 round trip。
+- 本版不變更現有遊戲引擎與地圖格式；下列為前版紀錄，非本版重跑。
+
 # v0.84.0.1 測試追加
 
 實際執行：test_expansion_retry.py（502、429、Retry-After、冷卻期不發請求、重試同區塊、成功擴展）；test_expansion.py（原有擴展與坡地連續性）；test_stream.py（分區、跨界、記憶體及安全邊界）；test_stream_transport.py（靜態檔案、快取與缺圖）。全部通過。HTTP 回應與 IndexedDB 為替身，真實 Overpass、Safari 和 Rapier WASM 未實測。

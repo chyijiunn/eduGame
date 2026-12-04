@@ -1,3 +1,7 @@
+# SIM DRIVE v0.84.1 — PBF 離線圖資轉換
+
+新增 `tools/convert_pbf_mac.command` 與 `tools/pbf_convert.py`：使用電腦端 Osmium 擷取 Geofabrik / Planet OSM PBF 指定範圍，保留關聯與道路原始節點，再由 Node.js 共用現有分區程式建立城市 ZIP、部署資料夾、目錄項目及檢驗報告。詳細操作見 `tools/PBF-GUIDE.md`。未自動安裝工具、下載國家 PBF 或部署網路圖資庫；PBF 不在瀏覽器直接解析。可選擇附上同範圍高程 JSON；否則平面。使用者自訂 cities/ 與 libs/rapier/ 須保留。本版尚未驗證真實大型 PBF，使用前請先從 2–5 km 範圍試做。
+
 # v0.84.0.1 修正：分區下載與重試
 
 - 手動下載失敗後，重試按鈕重新向所選來源查詢同一區塊；不會只清掉錯誤。

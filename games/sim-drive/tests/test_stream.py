@@ -2,7 +2,7 @@ from pathlib import Path
 import json, os, re, zipfile
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
-html=(root/'sim_drive_v0.84.0.1.html').read_text()
+html=(root/'sim_drive_v0.84.1.html').read_text()
 m=json.loads((root/'maps/stream_demo/manifest.json').read_text()); tiles={k:json.loads((root/f'maps/stream_demo/tiles/{k}.json').read_text()) for k in m['tiles']}
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page(viewport={'width':1366,'height':768});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(html);p.evaluate('driveLab.pause(true)')
