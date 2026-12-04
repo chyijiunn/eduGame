@@ -1,3 +1,18 @@
+# v0.87 測試紀錄
+
+實際 Chromium / Playwright 單檔版及模組內嵌測試；未使用真實 Praha/台南、正式 Hosted API 或 Rapier WASM。
+
+- test_traffic_v087.py：分層圖、平面交叉隔離、明示 node ID、私人與行人道路排除、反向單行；AI 110 秒循環，10 次路段切換，橋面 +5.5 m、地下 -5.5 m，無卡住；不同層不碰撞，同層接觸；多 AI 有限狀態及渲染。通過。最初測試車距玩家超過 220 m 被正常移除，調整測試玩家位置；接觸測試改為接近車身端部，並非深度穿透測試。
+- test_browser.py：固定步長交通、號誌、競速 AI 完賽、檢查點、重置、碰撞動量、OSM 篩選、五種視窗、無 JS 錯誤。通過。
+- test_buildings_v086_v087.py：城門、架空建物、騎樓、中庭、碰撞幾何回歸。通過。
+- test_vertical_v086_v087.py：橋隧、跨河、跨窗高度、車輛實際行駛與網格回歸。通過。
+- test_stream_v087.py：9/25 區、去重、實際跨窗、記憶體卸載、邊界、城市 ZIP。通過。
+- test_protomaps_v086_v087.py：真實二進位 MVT 格式替身、自動請求、清除金鑰、UI。通過。
+- test_rapier_ai_v087.py：獨立高度更新替身測試。非真實 WASM。
+- test_rapier_adapter_v087.py：舊碰撞體分區生命週期組合斷言失敗；同一測試改用原 v0.86 也失敗，尚未定位原因。額外帶 streaming 狀態的 AI body lifecycle 替身斷言也失敗；不宣稱 Rapier 分區或 AI 剛體全面驗收。此版主要驗證相容模式；實際 Safari、長時間效能及真實城市仍待測。
+
+## 歷史測試紀錄
+
 # v0.86 測試紀錄
 
 本次在 Chromium / Playwright 中測試單檔版，測試場與道路資料為合成；Protomaps 使用 MVT 二進位替身服務。未測 Safari、真實 Rapier WASM 或真實 Praha/台南圖資。

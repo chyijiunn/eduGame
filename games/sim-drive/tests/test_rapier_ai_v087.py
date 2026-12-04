@@ -1,0 +1,12 @@
+from pathlib import Path
+import json,os
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1]
+m=json.loads((root/'maps/stream_demo/manifest.json').read_text());tiles={k:json.loads((root/f'maps/stream_demo/tiles/{k}.json').read_text()) for k in m['tiles']}
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);p=b.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content((root/'sim_drive_v0.87.html').read_text());p.evaluate('driveLab.pause(true)')
+ p.evaluate('''()=>{let desc=()=>new Proxy({}, {get:(t,k)=>k==='r'?null:(...a)=>{t[k+'Args']=a;return t.proxy|| (t.proxy=new Proxy(t,{get:(t,k)=>k in t?t[k]:(...a)=>{t[k+'Args']=a;return t.proxy}}))}});let shape=()=>({setTranslation(){return this},setRotation(){return this},setFriction(){return this},setMass(){return this},setRestitution(){return this}});class Body{constructor(){this.p=v();this.q={x:0,y:0,z:0,w:1};this.lv=v();}setEnabledTranslations(){}setEnabledRotations(){}setLinvel(v){this.lv=v}setAngvel(){}setTranslation(v){this.p=v}setRotation(q){this.q=q}linvel(){return this.lv}translation(){return this.p}rotation(){return this.q}addForce(){}resetForces(){}}class World{constructor(){this.n=0;this.cs=new Set;this.bs=new Set}createCollider(){let c={id:++this.n};this.cs.add(c);return c}removeCollider(c){this.cs.delete(c)}createRigidBody(){let b=new Body;this.bs.add(b);return b}removeRigidBody(b){this.bs.delete(b)}createVehicleController(){return {addWheel(){}}}removeVehicleController(){}free(){}}RAPIER={World,ColliderDesc:{cuboid:shape,trimesh:shape},RigidBodyDesc:{dynamic:()=>({...shape(),setCcdEnabled(){return this},setCanSleep(){return this}})}};rapierSource='TEST STUB';buildRapier3d();}''')
+ assert p.evaluate('engineMode==="3d" && $("rapier3d").hidden && trafficAvailable()');print('PASS unified UI and traffic availability (stub)')
+ # Separate the known baseline failure from the new height-specific adapter test.
+ p.evaluate('''()=>{openVerticalTest();setupTraffic();traffic.agents=[];let e=traffic.graph.edges.find(e=>e.level===1),a=spawnAgent(e,e.len*.8);if(!a)throw Error('spawn');rapierSyncAgents();rapierDriveAgent(a,0,0,0,DT,1);window.agentHeightOK=Math.abs(rapierAgents.get(a).translation().y-a.y)<1e-8&&a.y>4;traffic.agents=[];rapierSyncAgents()}''');assert p.evaluate('agentHeightOK');print('PASS AI body follows elevated deck height (stub)')
+ assert not errors,errors;b.close()
