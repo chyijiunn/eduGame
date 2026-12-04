@@ -1,3 +1,12 @@
+# v0.84.4 本次測試
+- PASS `test_protomaps_v0844.py`：Chromium 合成 MVT 二進位及替身 HTTP，金鑰驗證、城市座標和舊訊息、無手動點擊的外擴展、區塊接入、近似資料來源紀錄、快取不含金鑰、清除金鑰、快取重用、320/390/768/1366 寬度城市同列、無 pageerror。
+- PASS `test_expansion.py`：授權來源、GPS 提升、跨界、高程接縫、狀態維持、快取替身、公共 API 背景禁止。
+- PASS `test_expansion_retry.py`：手動 502/429、退避與重試。
+- PASS `test_archive_range.py`：專用 PMTiles 實際二進位、模擬 Range、跨界及快取。
+- PASS `test_stream.py`：既有分區、跨界駕駛、記憶體工作集合、安全邊界、ZIP。
+- NOT TESTED：真實 Hosted 金鑰、CORS、即時服務及實際 Praha 連續駕駛、真實跨來源接縫、長距離 FPS/記憶體、持久 IndexedDB、Safari、Rapier WASM。合成 MVT 不代表實地資料完整，不能據此宣布 v0.84 系列正式驗收。
+- 無 GitHub 修改；不含 cities/；Map Editor 未改。
+
 # v0.84.3 測試紀錄（本次）
 - PASS `test_archive_range.py`：實際生成 PMTiles v3 custom JSON 二進位、模擬 206 Range、sidecar 配對、種子外擴展、高程接縫、HUD 隱藏、相容物理跨界、替身快取重用。
 - PASS `test_expansion.py`：授權靜態來源、原始 GPS 提升、跨界及高程、快取替身、公共背景端點禁止。

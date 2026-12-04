@@ -1,3 +1,16 @@
+# SIM DRIVE v0.84.4 — Protomaps Hosted API / 圖資 UI
+
+## 本版使用方式
+1. 覆蓋程式，保留 `cities/` 及自行安裝的 `libs/rapier/`。Map Editor 仍為含 BBBike 的 v0.84.2.2。
+2. 進入 [Protomaps Hosted API](https://protomaps.com/api) 申請自己的 Key；在帳號頁允許網站來源 `https://chyijiunn.github.io`（或實際網站 origin）。非商業用途免費，商業用途需依官方政策贊助；只做行駛附近的按需讀取，不作大量抓取。
+3. 右側場景圖資 → 動態地圖擴展 → Protomaps API Key；貼入、勾選同意近似圖資及按需下載，按驗證。選用保存為 localStorage 明文，不是加密金鑰保管；預設不保存。清除金鑰停止新 Hosted 請求，已取得的圖資仍可重用。金鑰只送給官方 HTTPS 端點，不寫入城市包、圖資快取或 GA4 自訂事件。瀏覽器開發者工具仍可看到請求；請限制允許來源。
+4. 開啟自動擴展，載入現有 Praha 或其他城市，駕駛接近邊界。原始區塊、本機快取、專用預製來源優先；再使用 Hosted MVT v4 z15，公共 Overpass 仍僅手動。每工作階段最多 300 個 Hosted 網路圖磚請求、分區間隔至少 2 秒、單區下載串行、429/5xx 退避；暫時性失敗最多自動重試 3 次。此為本程式限制，不是官方配額。原型仍限制於起始座標約 50 km 範圍；無高程的起始城市維持平面；有高程的城市才按同源接合，失敗保留邊界。來源切換以 3 m 重疊及原始區域優先裁切近似道路、過濾原始區內近似建築中心，不能保證拓樸、橋隧、河岸或跨界建築精確接合。完整地理物理仍需專用資料。
+5. 預載城市、下拉、載入同列。GPS 製圖獨立收合。城市載入後同步中心座標並清除上一個錯誤；下載與重試提示不顯示內部索引。
+
+使用條款：https://protomaps.com/api 、https://protomaps.com/legal 、https://protomaps.com/blog/open-core-to-open-source/ 。OSM ODbL 1.0；保留來源標示。Hosted 只用於輕量按需探索及本機快取，不作批次蒐集或公開再散布服務。若持續高流量或需完整原始資料，改用自製圖資庫。服務是否接受正式物理轉換用途仍需向提供者確認；目前為選用實驗功能。
+
+未驗證：真實 Protomaps Key/CORS、實際 Praha 跨來源長距離駕駛、真實地形接縫、IndexedDB 持久保存、Safari、Rapier WASM。詳見 TEST-REPORT.md。
+
 # SIM DRIVE v0.84.3
 
 本版動態擴展：專用 PMTiles／靜態 JSON、城市側錄 expansion.json，自動預讀；左上分區 HUD 移除，僅保留右側。保留 v0.84.2.2 BBBike Map Editor，既有 cities/ 不變。操作詳見 [STREAM-GUIDE.md](STREAM-GUIDE.md)。正式線上圖資庫未部署；既有城市外圍需有授權來源。
