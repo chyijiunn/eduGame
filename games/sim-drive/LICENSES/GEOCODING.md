@@ -1,0 +1,5 @@
+# Geocoding attribution and service constraints
+- Photon public demo: https://github.com/komoot/photon ; https://photon.komoot.io/ ; OpenStreetMap contributors, https://www.openstreetmap.org/copyright (ODbL). Manual low-volume searches only, no service guarantee.
+- Open-Meteo fallback: https://open-meteo.com/en/docs/geocoding-api ; terms https://open-meteo.com/en/terms (free API non-commercial only; disable/replace or obtain a license for commercial use). Location data from GeoNames, CC BY 4.0. https://creativecommons.org/licenses/by/4.0/
+- Local exact city aliases: GeoNames https://www.geonames.org/3067696/prague.html and https://www.geonames.org/1668355/tainan.html, CC BY 4.0; selected representative coordinates and added Chinese aliases, rounded to 5 decimal places. Not a complete local gazetteer.
+- Online keyword is transmitted to Photon and, if required, Open-Meteo. No autocomplete, no bulk queries; cache in memory only. No API key needed. No coordinates downloaded until explicit search, no OSM download until explicit action.
