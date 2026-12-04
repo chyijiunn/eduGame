@@ -1,21 +1,24 @@
-# SIM DRIVE v0.8 — 大型城市分區載入
+# SIM DRIVE v0.81 — 地圖工具與物理選單整理
 
-以 v0.7 為基礎，維持多資料夾架構與 eduGame Skill UI 原則。遊戲與圖資製作工具分離，正式分區模式不使用 Overpass 即時行駛查詢。未部署至 GitHub。
+以 v0.8 為基礎，保留車輛模型、交通、競速、天氣、分區及原有設定。未部署 GitHub。
 
-## 快速試玩
-- ZIP 解壓縮後，將所有檔案與資料夾上傳至既有 `eduGame/games/sim_drive/`，保留自己的 `maps/tainan/osm.json`、其他城市檔及自訂 catalog 項目（先備份及合併 catalog.json）。透過 HTTP(S) 開啟 index.html。
-- 設定「場景圖資」→ 預載城市 → 分區測試城（自製，非台南）→ 載入預載城市。自製 3×3 km、36 區、每區 500 m。可沿道路跨區行駛。
-- 單檔版可直接開啟，在場景圖資點「匯入分區地圖包 JSON」，選擇另附的 sim_drive_v0.8_demo.json。單檔/本機包整份原始 JSON 留在記憶體，並非網路分區節省記憶體的完整示範；只切換解析後啟用場景。
-- 保留舊版 Overpass JSON / OSM XML 匯入及小範圍查詢。首次載入分區城市選擇目錄或本機包；不自動還原上次分區城市。OSM 地圖快取及車輛設定 key 不改。
+## 快速開始
+1. 解壓縮整個 ZIP 至既有 `eduGame/games/sim_drive/`。先備份，保留自己的 `maps/tainan/osm.json`、各城市資料夾，並合併 `maps/catalog.json`（不要覆蓋自訂城市項目）。
+2. 開啟 `map_editor.html`，右上 i 有完整說明。可使用經緯度旁放大鏡輸入地名，點選結果填入 GPS；不會自動下載。
+3. 設定範圍，下載或匯入圖資、核對覆蓋與統計、建立分區、匯出城市 ZIP。
+4. 遊戲設定 → 場景圖資 → 匯入城市 ZIP / JSON。可直接載入，並嘗試以 IndexedDB 逐區保存。下次選擇「本機」城市載入，不需手改 catalog。刪除本機城市前須確認，先切換其他城市或測試場。清除一般快取不會刪除本機城市。若儲存失敗，僅本次以完整地圖包使用。
+5. 若分享網站城市，仍可把 ZIP 內城市資料夾放入 maps/，合併 catalog-entry.json。單檔 HTML 不含網站預載城市，支援本機包或 Overpass。
 
-## 地圖工具 map_editor.html
-1. 開啟工具，輸入名稱、資料夾 ID、中心經緯度、250/500/1000 m 邊長與東西/南北格數。上限 2500 區；不是效能保證。
-2. 匯入完整 OSM JSON 或 XML（80 MB 上限）；小於等於 1 km × 1 km 可手動發出一次 Overpass 請求（120 秒等待）。大型資料用合法區域資料集經外部工具轉成 XML/JSON，非本頁直接解析 PBF。勿以公共 Overpass 批次掃描城市。
-3. 核對圖資覆蓋、勾選確認、建立分區。預覽顏色及筆數不等於完整率；空白可能缺圖。匯出 ZIP 或本機 JSON。
-4. ZIP 內城市資料夾放進 maps/，將 catalog-entry.json 內容加入 maps/catalog.json 的 maps 陣列（ID 必須唯一）；不覆蓋已有目錄。重製版本會變更，避免使用過期快取。
+## v0.81 變更與限制
+- 地圖工具採五步驟、i 右側說明、預設 1×1 km。匯入檔案自動依來源 bounds 或物件外框套用範圍，預覽可拖移選區與角點調整區塊數；不是線上底圖，尚未下載時只有網格。外框不代表完整覆蓋；整數格向外取整可能超出原範圍，須核對。最多 50×50 區；XML/JSON/GZ 80 MB 原始/解壓上限；PBF 尚未支援。
+- 兩個頁面共用 Photon 地理編碼模組：手動搜尋、最多 6 筆結果、記憶體快取、15 秒逾時、請求間隔 1.5 秒。公共示範服務允許合理低量使用，沒有 SLA；不可批次查詢，公開大量使用需另行安排服務。搜尋字詞送往 Photon，無自動完成、無追蹤。資料來源 OSM，服務條款 https://github.com/komoot/photon 。真實 API / CORS 未驗證。
+- OSM 查詢增加水域、土地使用、海岸線、建築分部、限制關聯與高程標籤節點。保留道路原始端點 ID（原資料提供時）、分段連接標識、way 標籤及關聯成員。完整水域多邊形（含內環）與公園林地可視覺化；河流中心線在沒有水面多邊形時作推估寬度顯示。複雜或不完整關聯不保證可重建。海岸線、建築分部、屋頂、道路限制關聯尚未進入物理/交通模型。地形仍為平面，橋隧與城門尚未實作，水面僅視覺，不是浮力或落水物理。
+- 舊版 v0.8 分區包相容，但不能還原原先沒有下載或保留的資料；要取得水域與節點等新資料須用新版下載或匯入完整原始檔重切。一般圖資快取仍可讀舊版，重新下載才取得新欄位。
+- 物理選單隱藏過渡水平碰撞按鈕，保留 Rapier 3D 一鍵切換及相容模式。v0.81 仍預設自訂四輪，原因是分區/AI/競速未支援 Rapier；分區時停用 Rapier 按鈕。Rapier 仍透過原 CDN 載入，未本地化，未驗證 WASM。v0.82 才進行統一與相容性驗收。
+- ZIP 匯入支援本工具無壓縮 ZIP，亦支援具 deflate-raw 的瀏覽器解壓一般 ZIP；校驗 CRC、路徑、大小、分區數。上限 160 MB（解壓 JSON 合計亦 160 MB），個別 JSON 30 MB，不支援加密、ZIP64 或多城市 ZIP。持久保存受瀏覽器儲存政策與容量影響。匯入後保留授權/來源 manifest；來源資料庫公開須符合 ODbL。
 
 ## 分區設計與限制
-- 固定地圖投影原點，x 東、z 北，公尺；地方平面近似，非全球精密投影。道路長線切段（保留 OSM way ID 與分段識別），跨界保留 25m 重疊資料，建物保留完整輪廓；依 ID/分段去重，跨區的道路圖使用同一座標。尚不處理複雜 multipolygon、橋隧與地形高程。
+- 固定地圖投影原點，x 東、z 北，公尺；地方平面近似，非全球精密投影。道路長線切段（保留 OSM way ID 與分段識別），跨界保留 25m 重疊資料，建物保留完整輪廓；依 ID/分段去重，跨區的道路圖使用同一座標。支援基本水域與土地使用 multipolygon；複雜關聯、橋隧與地形高程尚未完整處理。
 - 玩家所在區周圍最多 3×3 啟用（邊界較少），5×5 原始圖資預讀，依速度投影 10 秒位置排序；最多 3 個同時請求，單區 20 秒上限。已下載且不在使用範圍的原始區塊自工作集合移除，網站模式使用 IndexedDB 以來源、地圖版本、區塊為 key 保存。切換過渡期可暫留舊區塊；未實作獨立遠景 LOD 或每個碰撞體增量更新。
 - 新窗口全部就緒才更新世界及空間索引；保留玩家位置、速度、RPM、輪速、時間。附近 AI 依道路端點與原 ID 重接，其餘離開有效窗口的 AI 可卸載。缺檔保留已啟用場景，可手動重試；到未載入區域邊緣則限制位置與法向速度（不是實體牆或完整煞停模型）。競速期間固定啟用窗口，賽道可跨窗口內多個區塊，非整城任意路線。分區模式僅支援自訂四輪物理，Rapier 未做動態碰撞整合。
 - 圖資重建在主執行緒進行，密集城市可能卡頓；未測真實大城市、手機或高速網路延遲。記憶體工作集合與 IndexedDB 容量無法等同整機記憶體，沒有全域持久快取淘汰政策。
@@ -24,4 +27,4 @@
 真實圖資 © OpenStreetMap contributors，ODbL 1.0：https://www.openstreetmap.org/copyright 。匯出 ZIP 附來源與授權聲明，公開衍生資料庫須遵守 ODbL。附帶測試城為自製合成資料、非真實台南，不使用 OSM 資料。維持既有第三方套件授權及外部 Rapier 限制；不新增 GA4。
 
 ## 測試
-`python tools/build_single.py` 生成備用單檔。`python tests/test_stream.py`、`python tests/test_stream_transport.py`、`python tests/test_browser.py`、`python tests/test_environment.py`、`python tests/test_garage.py`、`python tests/test_touch_garage.py`。`test_stream_http.py` 是允許 HTTP 導航的環境選用測試，此執行環境阻止導航，未完成。詳見 TEST-REPORT.md。
+`python tools/build_single.py` 生成備用單檔。`python tests/test_v081.py`、`python tests/test_stream.py`、`python tests/test_stream_transport.py`、`python tests/test_browser.py`、`python tests/test_environment.py`、`python tests/test_garage.py`、`python tests/test_touch_garage.py`。`test_stream_http.py` 是允許 HTTP 導航的環境選用測試，此執行環境阻止導航，未完成。詳見 TEST-REPORT.md。
