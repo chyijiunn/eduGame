@@ -1,3 +1,13 @@
+# v0.88.3 本次驗收
+
+- 所有新增/變更 JS 與單檔生成工具語法檢查。與 v0.88.2 ZIP 比對確認 Map Editor、物理 core/vehicle/Rapier、Protomaps/stream/expansion、OBJ 分區工具位元組未變。
+- Chromium headless（WebGL 被環境禁用，正式 file:///HTTP 導航受環境限制，使用單檔 set_content）：自動 Canvas 備援、手動切換 Canvas、手機倍率 900×620 視窗變成 585×403、固定步長 DT=1/120。390×844、844×390、768×1024、1366×768 UI 無水平溢出，無 pageerror。
+- Chromium WebGL 介面替身：程序化測試場 620 三角面、橋隧測試場 1302、建築測試場 822、水域測試場 4407，GL 指令流程正常（非 GPU 實際圖像）。原有分區示範城 890 面，使用 v0.88.2 分區器生成的真實 GLB 位元組及檔案選取 API 匯入 1 三角面，靜態 GPU 緩衝接口正確上傳，累計 891 面，全部 buffer 值有限，draw count 合法。模擬 context lost 後回到 Canvas。固定步長 120 次油門測試車從 z=-90 到 -87.17 m、速度 5.73 m/s。這不是完整物理回歸。
+- Mesa llvmpipe OpenGL ES 3.2 軟體渲染：實際編譯/連結本版 GLSL ES 300 頂點及片段著色器，成功。兩個重疊三角形以前後相反順序繪製，中心像素均為前景紅色 [255,0,0,255]，GL error=0。此為獨立原生 GL 測試，不代表瀏覽器 WebGL 2 或 GPU 硬體 FPS 驗收。
+- 未驗證實際 Praha 大型 GLB、真正瀏覽器 WebGL 2、Safari/iOS/Android、GPU 硬體效能、地形/橋隧實景遮蔽、各種複雜多邊形及完整 Rapier WASM。自動細節調整閾值屬初始預算，非實測 FPS 保證。未重測既有 Rapier 碰撞生命週期問題或正式 Protomaps 網路。
+
+---
+
 # v0.88.2 本次驗收
 
 - Python 所有 tools/*.py 語法檢查通過；新增 JS 語法檢查通過。
