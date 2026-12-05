@@ -1,3 +1,9 @@
+# v0.88.13 更新
+
+- 已實作：航照預設化主面板、內建來源優先搜尋、集中授權確認、預設 PBF 選區、進階設定收合、實際物理引擎狀態診斷。
+- 待驗收：Praha / Helsinki / OAM 真實服務、瀏覽器 IndexedDB、Rapier WASM 實際步進與懸吊碰撞回歸。Rapier 本機套件未內建；後續視驗收與網路條件決定是否再修正。
+- 保留外部圖資網址、GLB 壓縮、LOD、GPU 管理及大型資產外部儲存為長期規劃；未實際搬遷。
+
 # PBFScape 開發排程（原 SIM DRIVE / GEO FIELD）
 
 - 0.88.1 OSM2World 轉換與預覽原型，使用者已取得大型 OBJ。
