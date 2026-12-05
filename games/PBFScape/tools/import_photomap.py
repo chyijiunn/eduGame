@@ -18,7 +18,7 @@ def run(a):
     if not all(isinstance(v,str) and v.strip() and len(v)<=2000 for v in (a.source,a.attribution,a.license)): raise ValueError('必須提供來源、署名及使用授權')
     lat,lon=m['origin']['lat'],m['origin']['lon']; lm=111320*math.cos(math.radians(lat)); size=m['size']; cols,rows=m['cols'],m['rows']; n=a.pixels
     if not (isinstance(cols,int) and isinstance(rows,int) and cols>0 and rows>0 and cols*rows<=2500 and -85<lat<85 and abs(lon)<180 and 64<=n<=512): raise ValueError('範圍或貼圖像素無效')
-    cell=size/5; x0=-cols*size/2; z0=-rows*size/2; items=[]
+    active=set(m.get("activeTiles",m.get("tiles",[f"{i}_{j}" for j in range(rows) for i in range(cols)]))); cell=size/5; x0=-cols*size/2; z0=-rows*size/2; items=[]
     stage.mkdir(parents=True)
     try:
         with rio.open(a.raster) as src:
@@ -41,6 +41,7 @@ def run(a):
                 from rasterio.windows import Window
                 for j in range(rows*5):
                     for i in range(cols*5):
+                        if f"{i//5}_{j//5}" not in active: continue
                         x,z=x0+i*cell,z0+j*cell
                         w,s,e,t=lon+x/lm,lat+z/111195,lon+(x+cell)/lm,lat+(z+cell)/111195
                         if w>=sb[2] or e<=sb[0] or s>=sb[3] or t<=sb[1]:continue

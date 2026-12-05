@@ -1,10 +1,19 @@
-# PBFScape v0.88.10
+# PBFScape v0.88.12
 
 **PBFScape: Interactive 3D Map & Building Generator from PBF & Photomap**
 
 PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Protocolbuffer Binary Format）及其他原始圖資建立道路、地形與建築；透過 OSM2World 本機轉換、GLB 分區及 WebGL 2 在瀏覽器中漫遊、互動與模擬。Photomap 現支援選用本機已授權正射影像、OBJ/MTL/UV 照片材質及 DTM，全球航照 API 仍待實作；幾何與物理並非測量級。
 
 原 SIM DRIVE / GEO FIELD。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
+
+## v0.88.12 航照整合
+
+- Photomap Editor：依城市 manifest 的 `activeTiles`（未設定則 `tiles`）建立選區，或手動取消／拖選區塊；以 ČÚZK、Helsinki 與 OpenAerialMap STAC 候選來源搜尋，保留自訂 WCS/WMS/XYZ 與 GeoTIFF。
+- 航照依授權取得，每批 50 個航照區、100 次 HTTP 請求上限，可取消、續傳及分包輸出；已完整覆蓋區可跳過。
+- 主畫面：圖資 → 精細模型下方「航照圖層」→ 匯入航照 ZIP，IndexedDB 城市分開保存，增量合併／清除。選擇城市時自動讀取內建 `photomap/` 與本機資料；原始模式不渲染航照。
+- 多包正式部署：使用 `python3 tools/merge_photomaps.py /path/cities/praha/photomap part1.zip part2.zip`，或 `tools/merge_photomaps_mac.command`；勿把多個 ZIP 的 photomap.json 直接覆蓋。
+- 城市 manifest 可選用 `assets: {base: "./tiles/", detail: "https://cdn.example.org/city/visual/", photomap: "./photomap/"}`（example.org 僅示意）；設定 CORS 與合法公開讀取。無欄位維持舊版路徑。
+- 真實端點、GPU 與瀏覽器尚待驗收；詳見 TEST-REPORT-08812.md。
 
 ## v0.88.10 三個製圖工作區
 - 駕駛頁設定最上方三個並排入口：Map Editor、OSM2World、Photomap。各自獨立頁面，左側主預覽、右側 300px 三欄方形圖磚，右上角小型 ⓘ，手機版上方預覽、下方操作。
@@ -28,7 +37,7 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 - Protomaps Hosted API 是動態向量地圖，Photomap 航照 API 尚未實作。原有本機 UV、城市資料、外部碰撞格式及物理保持不變。本版不含 0.89 LOD 優化。
 
 ## 安裝
-解壓縮 0.88.10.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
+解壓縮 0.88.12.zip，將內容覆蓋到原網站 `games/PBFScape/` 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
 
 啟動時先從城市目錄選 ID `praha`，也支援查找 `cities/praha/manifest.json`；無 Praha 則提示匯入／搜尋，不會轉入合成測試場。選其他城市、匯入、Overpass、動態圖資及原有城市 ZIP、GLB 格式不變。網站必須使用 HTTP(S)，file:// 需要手動匯入；舊版 localStorage 的 sedan 遷移至 SUV，不清除其他設定。
 

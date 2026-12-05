@@ -1,3 +1,18 @@
+# v0.88.12 操作補充
+
+1. 選城市，預設沿用 PBF 有效區塊。舊 manifest 沒有 activeTiles 時為矩形全部分區；手動選區點按或拖曳取消／加入，Alt 拖曳平移。沒有向量物件不代表無航照需求。
+2. 「搜尋航照」列出兩個官方區域候選來源及 OAM STAC 相交影像。套用來源後須核對實際條款，完整填寫署名、授權，再勾選授權與批次使用同意。來源目錄在 imagery/providers.json，可依服務格式加入經核實的來源。ČÚZK WCS 資料集 CC BY 4.0；服務批次規範仍須另核實。Helsinki WMS 設定是候選、實際批次授權與 CORS 未驗證。OAM 採單張影像 XYZ，不採匿名全球拼圖以維持來源追溯。
+3. 選請求解析度（WCS/WMS 12.5、25、50 cm；受供應商像素限制；XYZ 由層級決定）。輸出像素仍為每區 64–512。原始解析度與輸出解析度不同。
+4. 跳過內建及已匯入的完整區塊（只讀目錄，若目錄與實際檔案不符則取消跳過）。「取得選區／續傳」每批最多 50 個航照區、100 HTTP 請求。取消或服務失敗後可續傳。保留同一來源、參數、城市版本，才能命中快取。服務拒絕、CORS 或限制時，停止並採合法本機 TIFF 工作流程，不繞過限制。
+5. 人工核對道路、建築；進階可調 X/Y 公尺與旋轉度數，變更後需重新生成對位結果。對位後選 ZIP 分包並逐包輸出。
+6. 主畫面選同一城市 → 圖資 → 航照圖層 → 匯入航照 ZIP。再次匯入會合併；同區覆蓋需確認，輸出像素不同需確認替換本機航照。重新載入城市自動讀取本機與內建；清除本機航照恢復內建。缺圖用原始地表。若先前手動設定原始模式，保留該顯示偏好。
+7. 正式部署：單一 ZIP 且沒有既有 photomap，可將 photomap/ 放到城市目錄；多包或已有圖資時必須先合併 manifest：`python3 tools/merge_photomaps.py /path/cities/praha/photomap part1.zip part2.zip`。確定覆蓋同名區才使用 `--replace-existing`。同一部署目錄需相同像素規格。不要刪除城市的 PBF 或 visual。公開散布需合法授權。
+8. `manifest.json` 支援 `assets.base/detail/photomap` 指定相對資料夾或 HTTPS 資料夾，外部須可 CORS 讀取；長期才遷移大型資產。
+
+來源：ČÚZK https://geoportal.cuzk.gov.cz/ ；Helsinki https://avoindata.suomi.fi/data/en_GB/dataset/helsingin-ortoilmakuvat ；OAM https://docs.imagery.hotosm.org/usage/using-imagery/ 。實際網路與瀏覽器驗收限制詳見 TEST-REPORT-08812.md。
+
+下列為舊版操作細節，與本補充不一致時以 v0.88.12 為準。
+
 # Photomap Editor v0.88.10
 
 ## 最短流程（建議第一次使用）
