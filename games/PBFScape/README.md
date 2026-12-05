@@ -1,4 +1,4 @@
-# PBFScape v0.88.6
+# PBFScape v0.88.7
 
 **PBFScape: Interactive 3D Map & Building Generator from PBF & Photomap**
 
@@ -6,8 +6,14 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 
 原 SIM DRIVE / GEO FIELD。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
 
+## v0.88.7 介面與視角
+- 追尾／俯視模式：滑鼠左鍵拖曳、單指拖曳繞車輛旋轉，上下改變俯仰；滾輪／雙指開合縮放。雙擊畫面或設定→觀察工具→重設視角恢復既有模式；切換視角同樣復位。車內及引擎蓋模式停用環繞；沒有自由平移。搖桿、小地圖與設定不觸發環繞。鏡頭為近似觀察功能，沒有新增場景遮擋／碰撞求解。
+- 右欄 300px（窄螢幕 280px 或更窄），三欄正方形圖磚，輸入框及選單依欄寬配置。預載城市選擇＋載入圖磚，單行狀態；精細模型、UV、碰撞、Protomaps 金鑰與 GPS 下載操作統一圖磚。
+- 右上 ⓘ 原位，11 個分類說明與詳細即時診斷。必要操作／錯誤提示仍保留在各區，來源署名保留。
+- Protomaps Hosted API 是動態向量地圖，Photomap 航照 API 尚未實作。原有本機 UV、城市資料、外部碰撞格式及物理保持不變。本版不含 0.89 LOD 優化。
+
 ## 安裝
-解壓縮 0.88.6.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
+解壓縮 0.88.7.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
 
 啟動時先從城市目錄選 ID `praha`，也支援查找 `cities/praha/manifest.json`；無 Praha 則提示匯入／搜尋，不會轉入合成測試場。選其他城市、匯入、Overpass、動態圖資及原有城市 ZIP、GLB 格式不變。網站必須使用 HTTP(S)，file:// 需要手動匯入；舊版 localStorage 的 sedan 遷移至 SUV，不清除其他設定。
 
