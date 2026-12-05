@@ -6,7 +6,7 @@
 ## 以已有較大城市 ZIP 製作動態版本
 可用 BBBike 或 Geofabrik 取得原始資料，再用既有 Map Editor / PBF 工具做城市 ZIP（建議附上高程）。本工具不需要重新下載已擁有的原始資料。例：完整城市 10×10 區，起始 2×2 區，其餘 96 區按需下載。各方向奇偶性需與原始區塊數相同（例如 9→3，10→2）。
 
-在解壓的 SIM DRIVE 根目錄執行（Python 3.11+）：
+在解壓的 PBFScape 根目錄執行（Python 3.11+）：
 
 ```sh
 python3 tools/make_stream_archive.py "$HOME/Downloads/praha_tiles.zip" --output "$HOME/Downloads/praha_dynamic" --cols 2 --rows 2

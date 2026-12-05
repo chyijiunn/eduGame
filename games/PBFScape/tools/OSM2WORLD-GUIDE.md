@@ -27,3 +27,19 @@
 
 ## v0.88.4 選用材質顏色取樣
 既有 visual 不必重做。若有 OBJ、MTL、UV 及相對路徑 map_Kd 貼圖，可以在新輸出資料夾選擇貼圖取樣（需 Pillow，建議 Python 虛擬環境安裝 `python3 -m pip install Pillow`），或 CLI 加 `--bake-colors`。將每個三角面中心的貼圖色彩烘焙進原本的 GLB 頂點顏色，不增加每面資料容量；不是保留完整 UV／照片紋理。若無 UV 或貼圖則採 MTL Kd；不處理 map_Kd 命令選項，貼圖尺寸與記憶體快取有上限。只有使用者主動選擇才執行。真實官方掃描需另外完成地理投影及高程基準配準，現有分區工具僅適用具已知局部原點、北向及尺度的模型。舊版的操作說明中「場景圖資」現名為「城市圖資」。
+
+## 0.88.5：UV 材質（選用）
+執行原有 `partition_city_model_mac.command`，選擇 3（UV 照片貼圖）；需要 Python Pillow。保留 OBJ、MTL 及原始貼圖相對路徑，輸出新 `visual`，不覆寫既有模型。CLI 可加 `--textures`；未選擇時仍產生原色 GLB。每個材質圖像輸出為共用 JPEG（最大 512×512，最多 256 張來源貼圖），各有 UV 的 GLB 每檔最多 30,000 三角面。來源貼圖需是普通相對路徑的 `map_Kd`，不處理帶選項的 MTL、法線圖、透明材質等。GPU 對近區模型按貼圖分批，超出貼圖預算、讀取失敗或 Canvas 備援時使用取樣顏色。新模型的 GLB、JPEG、visual.json 必須一起保存。僅使用者主動選擇的本地模型；無 Photomap API 下載。本版不對 1.47 GB 真實 OBJ 重做強制要求。
+
+## 0.88.5：外部已知座標系 OBJ（實驗）
+先確認資料供應者文件中的水平 CRS、軸向、單位、垂直基準以及任何局部原點偏移。若缺資料，不要猜。以下範例 EPSG:32633、數字偏移僅為合成範例，不是 Praha 官方資料實際參數。Python 需 pyproj（若使用貼圖再加 Pillow）。建議使用虛擬環境安裝；不由工具自動安裝。
+
+```sh
+python3 tools/partition_city_model.py --obj /path/model.obj \
+  --manifest /path/cities/praha/manifest.json --output /path/new/visual \
+  --source-crs EPSG:32633 --axis xyz-z-up --vertical city-local \
+  --y-offset -240 --vertical-note '已核對來源高度基準及城市 reference' \
+  --attribution '依該資料集授權填寫完整署名' --textures
+```
+
+`--axis xyz-z-up` 表示 X=東、Y=北、Z=高；`xzy-y-up-north` 表示 X=東、Y=高、Z=北；`xzy-y-up-south` 表示 X=東、Y=高、Z=南。`--xy-offset E N` 供具有已知局部投影偏移的模型。`--y-offset` 是已核對後加到來源高度的公尺偏移；同一垂直基準且輸入為絕對高程時通常需減城市 manifest.elevation.reference。**pyproj 只處理水平 CRS，本工具不會自動做垂直基準轉換。** 僅支援 OBJ（任意 GLB/CityGML/3D Tiles 暫不支援），攝影測量模型的整體地形可能與原場景重疊；先疊加檢查，不應宣稱獨立建築或橋面碰撞已還原。不勾建築替換，除非來源確定是獨立建築，且群組篩選與配準均驗證通過。

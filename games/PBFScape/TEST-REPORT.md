@@ -1,16 +1,16 @@
-# 0.88.4 驗收紀錄
+# PBFScape 0.88.5 驗收紀錄
 
-## 已實際完成
-- Node.js `--check`：全部遊戲模組語法通過。
-- Chromium：將部署 HTML、CSS 及 JS 模組原樣內嵌，注入 fetch / localStorage 替身。以原有合成城市分區作為 Praha fixture（並非真實 Praha）。啟動自動選 praha，9 個分區讀取成功。六種交通方式原地切換，水平位置誤差小於 1e-8 m。
-- 600 個固定步長（5 秒）加速測試，關閉 AI。跑車 84.62 km/h、SUV 73.32、卡車 48.29、重機 97.33、腳踏車 13.45、行人 4.56。為合成地圖自訂物理結果，不是實車測量。
-- 360 個步長（3 秒）功率測試：自行車 60 W → 5.35 km/h、350 W → 15.99；行人 40 W → 3.62、160 W → 4.56。功率確實影響位移／速度；不是生理能力校準。
-- 各車輪數 4/4/4/2/2/0。腳踏車、行人不存在扭力滑桿；行人體重預設 70 kg；人力競速停用。選擇圖磚 aria-pressed=true，CSS 實際反白 RGB(220,224,227)。
-- UI 1366、768、390、320 px：drawer scrollWidth 等於 clientWidth，3/3/3/2 欄。版本 i 展開收合通過；主要區段順序正確。瀏覽器無 pageerror。
-- Python OBJ 分區器：合成含 UV / MTL / 8×8 PNG 的 OBJ，產出 1 個 GLB，756 bytes，metadata textureSampledFaces=1；實際檢查二進位色彩 RGBA=(200,100,50,255)，三個頂點相同。這不是完整照片貼圖。
-- 程式碼檢查：移除三個測試場生成函式、內建測試場資料、專用分支、舊版 HTML、測試資產。重機和人力交通不繪製原黑色矩形投影。
+本版基於 0.88.4 正式 ZIP。使用者尚未驗收 0.88.4。本版未重新完成六種交通工具或其他既有模擬的完整回歸測試。
 
-## 尚未驗證
-- Chromium 外部 URL 與 file URL 直接導覽被環境管理限制；使用內嵌模組和替身，非正式 GitHub Pages / HTTP 整合測試。
-- 真實 Praha 資料、Safari、實體手機、真 WebGL、Rapier WASM、IndexedDB 跨瀏覽器保存未重新驗收。
-- 原有橋面斷裂、護欄、地形／碰撞問題本版未修。未驗證完整材質貼圖、官方模型 CRS 或真實 1.47GB OBJ 的材質取樣。完整的 Protomaps 與 Overpass 線上請求仍待實測。
+## 實際完成
+- Node.js 語法檢查：所有 JS/CJS；Python compileall：工具。
+- 合成 OBJ/MTL/UV + 16x16 PNG：原色 GLB 756 bytes；UV GLB 1080 bytes、共用 JPEG、正確 TEXCOORD_0、原 OBJ V 軸轉為 glTF V 軸；1 面及 fallbackColor [210,70,30]。新格式僅支援指定子集。
+- 合成 EPSG:32633 投影 OBJ：已知模型原點轉換為城市 (0,0,0)，10 m 東向邊轉為約 (9.983,0,0.134) 城市局部座標；已知 5 m 高差保留。不是實際 Praha 配準。
+- 合成 GeoTIFF：500 m 城市、10 m 取樣產生 51×51 格點，基準 240.0 m；南北高程分別 237.729/242.271 m，原城市不改動。JS SDElevation.validate 通過，城市中心相對高程 0。
+- Chromium 手機尺寸 390×844：內嵌正式 HTML、CSS、JS，fetch 404 替身，標題 PBFScape、無 pageerror；實際 SDVisual.parse 驗證原色 GLB 及新版 UV GLB、色彩備援。測試未載入真實城市。
+
+## 未驗證／限制
+- Chromium 環境未提供 WebGL 2，因此真正 GPU UV 紋理繪圖、FPS、Safari、實體手機未驗證。已加入著色器與 GPU 材質批次，Canvas 備援可讀取模型格式，但本次未完成完整駕駛場景測試。
+- 未測試 1.47 GB Praha OBJ、布拉格官方模型、官方 DTM、完整圖資流程或真實 HTTP 服務；既有 GLB 解析保持相容，並非已驗證全部舊城市。官方橋梁／建築獨立物理碰撞未完成。
+- Photomap API 未指定供應者、端點、授權及金鑰，未接入；沒有包含任何官方模型、外部照片或金鑰。
+- 新 DTM 城市鎖定外圍擴展，避免混用垂直基準。未完成 DTM 城市的真實駕駛驗收。0.88.4 其餘功能原樣保留。

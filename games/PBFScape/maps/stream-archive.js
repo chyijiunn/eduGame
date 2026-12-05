@@ -1,5 +1,5 @@
 'use strict';
-// SIM DRIVE custom JSON PMTiles archives use real geographic z18 center anchors,
+// PBFScape custom JSON PMTiles archives use real geographic z18 center anchors,
 // not standard display tiles. Metadata binds the archive to the original seed grid.
 const SDArchive=(()=>{
  const td=new TextDecoder();

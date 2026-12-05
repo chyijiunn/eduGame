@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local SIM DRIVE converter. PBF via Osmium; already-cropped OSM XML for offline fixtures.
+"""Local PBFScape converter. PBF via Osmium; already-cropped OSM XML for offline fixtures.
 No network, no writes into cities/, and no overwrite of existing output.
 """
 import argparse, datetime, hashlib, json, math, os, re, shlex, shutil, subprocess, sys, tempfile, zipfile
@@ -42,11 +42,11 @@ def cmdline():
     p.add_argument('source',type=Path);p.add_argument('--id',required=True);p.add_argument('--name',required=True)
     p.add_argument('--lat',type=float,required=True);p.add_argument('--lon',type=float,required=True)
     p.add_argument('--size',type=int,choices=[250,500,1000],default=500);p.add_argument('--cols',type=int,default=10);p.add_argument('--rows',type=int,default=10)
-    p.add_argument('--output',type=Path,required=True,help='new output directory, never overwritten');p.add_argument('--elevation',type=Path,help='optional matching SIM DRIVE elevation JSON');p.add_argument('--source-url',default='',help='optional source download URL');p.add_argument('--xml',action='store_true',help='already extracted OSM XML; no Osmium, no automatic cropping; coverage is caller responsibility');p.add_argument('--keep-json',action='store_true',help='also save raw JSON for map editor (80 MB limit)')
+    p.add_argument('--output',type=Path,required=True,help='new output directory, never overwritten');p.add_argument('--elevation',type=Path,help='optional matching PBFScape elevation JSON');p.add_argument('--source-url',default='',help='optional source download URL');p.add_argument('--xml',action='store_true',help='already extracted OSM XML; no Osmium, no automatic cropping; coverage is caller responsibility');p.add_argument('--keep-json',action='store_true',help='also save raw JSON for map editor (80 MB limit)')
     return p.parse_args()
 
 def interactive():
-    print('SIM DRIVE v0.84.2.1 ｜ PBF 離線圖資轉換\n請先下載 Geofabrik 的 .osm.pbf 檔。',flush=True)
+    print('PBFScape v0.88.5 ｜ PBF 離線圖資轉換\n請先下載 Geofabrik 的 .osm.pbf 檔。',flush=True)
     def ask(label,default=None):
         v=input(label+(f' [{default}]' if default is not None else '')+'：').strip(); return v or default
     def dragged(s):
@@ -104,7 +104,7 @@ def run(a):
         opts=dict(lat=a.lat,lon=a.lon,size=a.size,cols=a.cols,rows=a.rows,id=a.id,name=a.name,version=now.strftime('%Y%m%dT%H%M%S')+'-'+digest[:8],source='OpenStreetMap',provenance=provenance)
         if a.elevation: opts['elevation']=json.loads(a.elevation.read_text())
         cfg=work/'config.json';cfg.write_text(json.dumps(opts,ensure_ascii=False))
-        print('3/4 建立 SIM DRIVE 分區（Node.js）',flush=True);subprocess.run([node,'--max-old-space-size=3072',str(HERE/'pbf_pack.cjs'),str(raw),str(cfg),str(stage)],check=True)
+        print('3/4 建立 PBFScape 分區（Node.js）',flush=True);subprocess.run([node,'--max-old-space-size=3072',str(HERE/'pbf_pack.cjs'),str(raw),str(cfg),str(stage)],check=True)
         report=json.loads((stage/'conversion-report.json').read_text()); print('4/4 建立部署目錄與 ZIP',flush=True)
         if a.keep_json:
             # Insert provenance without re-parsing or retaining a large data object.

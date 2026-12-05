@@ -1,4 +1,4 @@
-# SIM DRIVE v0.84.1 大型地圖離線製作（Mac）
+# PBFScape v0.84.1 大型地圖離線製作（Mac）
 
 1. 從 Geofabrik 網站下載原始 `.osm.pbf`，**不需要解壓**：
    - 台灣：https://download.geofabrik.de/asia/taiwan.html

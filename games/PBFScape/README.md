@@ -1,9 +1,13 @@
-# GEO FIELD｜地理空間探索實驗室 v0.88.4
+# PBFScape v0.88.5
 
-原 SIM DRIVE。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
+**PBFScape: Interactive 3D Map & Building Generator from PBF & Photomap**
+
+PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Protocolbuffer Binary Format）及其他原始圖資建立道路、地形與建築；透過 OSM2World 本機轉換、GLB 分區及 WebGL 2 在瀏覽器中漫遊、互動與模擬。Photomap API 高解析度航照整合為後續目標，目前支援選用已授權的 OBJ/MTL/UV 照片材質及 DTM；幾何與物理並非測量級。
+
+原 SIM DRIVE / GEO FIELD。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
 
 ## 安裝
-解壓縮 0.88.4.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
+解壓縮 0.88.5.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
 
 啟動時先從城市目錄選 ID `praha`，也支援查找 `cities/praha/manifest.json`；無 Praha 則提示匯入／搜尋，不會轉入合成測試場。選其他城市、匯入、Overpass、動態圖資及原有城市 ZIP、GLB 格式不變。網站必須使用 HTTP(S)，file:// 需要手動匯入；舊版 localStorage 的 sedan 遷移至 SUV，不清除其他設定。
 
@@ -31,10 +35,16 @@
 - 舊版 `visual` 及城市 GLB 繼續可用，不要求重新轉換。模型疊加及替換均仍屬視覺功能，不會取代物理碰撞。
 - 共用建築色彩：圖資原色（來源標籤優先）、區域風格（依地理區域推估色盤與窗戶間距）、中性。無新增大型材質資產；不是逐棟攝影測量。
 - 可選用 `tools/partition_city_model_mac.command` 重新從原 OBJ 的 MTL / map_Kd / UV 取得每三角面中心材質顏色（需 Pillow）。此為低容量材質色彩烘焙，不保存 UV 或照片貼圖，GLB 格式與舊版相同。預設關閉，不必重轉。支援普通相對貼圖路徑，不支援所有 MTL 選項。貼圖解析度、快取有上限。詳見 tools/OSM2WORLD-GUIDE.md。
-- 真正貼圖 atlas / GPU UV 材質、任意官方 OBJ/GLB 的 CRS / 垂直基準配準及官方橋梁、DTM 未完成。官方原始資料及材質須核對授權後才可公開部署。Map Editor 最終流程統整保留至 v0.95。
+- 0.88.5 選用 OBJ/MTL UV 貼圖：共用 JPEG 輸出最高 512 px、每檔最多 30,000 三角面；GPU 載入，Canvas 使用取樣色彩。已知 CRS、軸向和垂直基準的外部 OBJ 可透過 pyproj 配準。GeoTIFF DTM 可複製出新城市，沿用原有道路及碰撞地形；外圍擴展鎖定，避免高程基準混用。官方橋梁／建物獨立碰撞、任意 GLB、貼圖 atlas、Photomap API 尚未完成。官方原始資料及材質須核對授權後才可公開部署。Map Editor 最終流程統整保留至 v0.95。
 
 ## 授權與服務
 OpenStreetMap © OpenStreetMap contributors / ODbL 1.0 (https://www.openstreetmap.org/copyright)。依 OSMF 歸屬指引保留可見署名；公開分發衍生資料庫須確認 ODbL 共享義務。Protomaps Hosted API 自備金鑰、按需下載，遵守服務條款及既有請求限額。高程依 Mapzen/Tilezen AWS 資料來源條款（LICENSES/TERRAIN.md）；本機外部資料需另保存來源及授權。沒有附官方布拉格模型或第三方照片素材。
 
 ## 已知限制
 測試以 Chromium 內嵌模組及合成圖資／fetch 替身完成，並非正式 HTTP 網站實測；本環境禁止 Chromium 導覽外部或 file URL，GPU / Rapier WASM、Safari、實體手機效能及真實 Praha 均待驗證。原先查理大橋、東門陸橋問題尚未被本版解決。詳見 TEST-REPORT.md。
+
+## 0.88.5 操作入口
+- 一般教學主線：原 `convert_pbf_mac.command` / Map Editor → OSM2World → `partition_city_model_mac.command`（原色或選用 UV）→ 載入 visual。無需官方資料。
+- 官方已知 CRS 的 OBJ：見 `tools/OSM2WORLD-GUIDE.md` 的 0.88.5 節。
+- 官方 DTM：`tools/import_dtm_mac.command`，見 `tools/DTM-GUIDE.md`。原城市不改動。
+- Photomap 僅為產品方向。待確認實際 API 供應者與其航照下載、快取、衍生材質、公開再發布權利後，才進行串接。

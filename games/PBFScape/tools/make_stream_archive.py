@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a SIM DRIVE PMTiles v3 (custom JSON payload, not a basemap) and smaller seed.
+"""Create a PBFScape PMTiles v3 (custom JSON payload, not a basemap) and smaller seed.
 Usage: python3 tools/make_stream_archive.py CITY.zip --output DIR --cols 2 --rows 2
 The seed must have the same parity as the full extent. No remote requests.
 """
