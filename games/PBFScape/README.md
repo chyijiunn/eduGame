@@ -1,10 +1,18 @@
-# PBFScape v0.88.9
+# PBFScape v0.88.10
 
 **PBFScape: Interactive 3D Map & Building Generator from PBF & Photomap**
 
 PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Protocolbuffer Binary Format）及其他原始圖資建立道路、地形與建築；透過 OSM2World 本機轉換、GLB 分區及 WebGL 2 在瀏覽器中漫遊、互動與模擬。Photomap 現支援選用本機已授權正射影像、OBJ/MTL/UV 照片材質及 DTM，全球航照 API 仍待實作；幾何與物理並非測量級。
 
 原 SIM DRIVE / GEO FIELD。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
+
+## v0.88.10 三個製圖工作區
+- 駕駛頁設定最上方三個並排入口：Map Editor、OSM2World、Photomap。各自獨立頁面，左側主預覽、右側 300px 三欄方形圖磚，右上角小型 ⓘ，手機版上方預覽、下方操作。
+- Map Editor 保留原始圖資、PMTiles、Overpass、高程、範圍拖曳、城市分區及 ZIP/JSON 輸出；說明改分類展開。OSM2World Editor 保留 OBJ/MTL 預覽與本機工具流程。
+- Photomap Editor（`photomap_editor.html`）接受既有城市 manifest、城市 ZIP／JSON 或資料夾、網站分區城市／IndexedDB 城市；可預覽本機 GeoTIFF，疊合實際道路與建築（最多 24 個城市分區），切割並輸出相容 `photomap/` ZIP。原城市及駕駛物理不變。
+- 提供使用者自行指定且確認授權的 WCS GetCoverage URL、WMS 1.1.1 EPSG:4326 PNG，以及標準 Web Mercator XYZ 相容 WMTS 模板。並非全球來源自動搜尋或不限矩陣的 WMTS 客戶端；無代理，受 CORS、服務規則與授權限制。不保存影像、不預設第三方商業 API。
+- 瀏覽器 GeoTIFF 支援北向 8-bit RGB/RGBA、EPSG:4326/3857/WGS84 UTM、無壓縮或 Deflate；64 MiB、16.8M 像素上限。輸出最多 128 有效區／32M 像素／128 MiB PNG，超限或其他 CRS/格式請使用 QGIS 或原 Mac/Rasterio 工具。保留來源、署名、授權與修改說明，並需人工核對對位。
+- 操作詳見 `tools/PHOTOMAP-EDITOR-GUIDE.md`；本版無附真實航照或城市資料，未驗收真實第三方服務、Safari、GPU 航照渲染。0.89 LOD 優化尚未開始。
 
 ## v0.88.8 循環圖磚
 - 城市下拉直接載入，英文名稱大寫 22px，正常載入不再顯示重複城市名稱；載入／錯誤狀態保留。載入失敗保留原場景，選單清空以便重試；詳細訊息仍在 i。
@@ -20,7 +28,7 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 - Protomaps Hosted API 是動態向量地圖，Photomap 航照 API 尚未實作。原有本機 UV、城市資料、外部碰撞格式及物理保持不變。本版不含 0.89 LOD 優化。
 
 ## 安裝
-解壓縮 0.88.9.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
+解壓縮 0.88.10.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
 
 啟動時先從城市目錄選 ID `praha`，也支援查找 `cities/praha/manifest.json`；無 Praha 則提示匯入／搜尋，不會轉入合成測試場。選其他城市、匯入、Overpass、動態圖資及原有城市 ZIP、GLB 格式不變。網站必須使用 HTTP(S)，file:// 需要手動匯入；舊版 localStorage 的 sedan 遷移至 SUV，不清除其他設定。
 
