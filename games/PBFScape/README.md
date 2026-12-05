@@ -1,4 +1,4 @@
-# PBFScape v0.88.5
+# PBFScape v0.88.6
 
 **PBFScape: Interactive 3D Map & Building Generator from PBF & Photomap**
 
@@ -7,13 +7,13 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 原 SIM DRIVE / GEO FIELD。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
 
 ## 安裝
-解壓縮 0.88.5.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
+解壓縮 0.88.6.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
 
 啟動時先從城市目錄選 ID `praha`，也支援查找 `cities/praha/manifest.json`；無 Praha 則提示匯入／搜尋，不會轉入合成測試場。選其他城市、匯入、Overpass、動態圖資及原有城市 ZIP、GLB 格式不變。網站必須使用 HTTP(S)，file:// 需要手動匯入；舊版 localStorage 的 sedan 遷移至 SUV，不清除其他設定。
 
 ## 右側介面
 - 地圖製作工具、3D 模型實驗在最上方。城市圖資、畫面與效能、交通工具、觀察工具、日夜天氣音效、交通與競速依序排列。i 展開說明，最上方顯示版本。
-- 暗色無框線圖磚；選取反白。桌面及足夠寬度採 3 欄，380px 以下或窄橫向採 2 欄。文字／座標／API Key 仍保留原生輸入，預載城市與載入同列。滑桿維持適合觸控的高度。點外關閉。
+- eduGame 深藍無框線圖磚；選取青藍。桌面及足夠寬度採 3 欄，380px 以下或窄橫向採 2 欄。文字／座標／API Key 仍保留原生輸入，預載城市與載入同列。滑桿維持適合觸控的高度。點外關閉。
 - 刪除場景測試場入口、場景生成及專用渲染／物理分支；移除獨立物理引擎 UI，Rapier 背景自動嘗試，失敗採自訂模型。保留車輛復位按鈕及原地切換。遊戲化控制在最後。
 - 主畫面不顯示版本及左下重複來源訊息。圖資授權不能完全省略，將必要 OSM、Protomaps 及高程來源簡短放在小地圖旁，i 提供完整來源及授權。
 
@@ -41,10 +41,13 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 OpenStreetMap © OpenStreetMap contributors / ODbL 1.0 (https://www.openstreetmap.org/copyright)。依 OSMF 歸屬指引保留可見署名；公開分發衍生資料庫須確認 ODbL 共享義務。Protomaps Hosted API 自備金鑰、按需下載，遵守服務條款及既有請求限額。高程依 Mapzen/Tilezen AWS 資料來源條款（LICENSES/TERRAIN.md）；本機外部資料需另保存來源及授權。沒有附官方布拉格模型或第三方照片素材。
 
 ## 已知限制
-測試以 Chromium 內嵌模組及合成圖資／fetch 替身完成，並非正式 HTTP 網站實測；本環境禁止 Chromium 導覽外部或 file URL，GPU / Rapier WASM、Safari、實體手機效能及真實 Praha 均待驗證。原先查理大橋、東門陸橋問題尚未被本版解決。詳見 TEST-REPORT.md。
+測試以 Chromium 內嵌模組及合成圖資／fetch 替身完成，並非正式 HTTP 網站實測；本環境禁止 Chromium 導覽外部或 file URL，GPU / Rapier WASM、Safari、實體手機效能及真實 Praha 均待驗證。原先查理大橋、東門陸橋問題尚未被本版解決。歷史測試見 TEST-REPORT.md，本版整合測試見 TEST-REPORT-0886.md。
 
 ## 0.88.5 操作入口
 - 一般教學主線：原 `convert_pbf_mac.command` / Map Editor → OSM2World → `partition_city_model_mac.command`（原色或選用 UV）→ 載入 visual。無需官方資料。
 - 官方已知 CRS 的 OBJ：見 `tools/OSM2WORLD-GUIDE.md` 的 0.88.5 節。
 - 官方 DTM：`tools/import_dtm_mac.command`，見 `tools/DTM-GUIDE.md`。原城市不改動。
 - Photomap 僅為產品方向。待確認實際 API 供應者與其航照下載、快取、衍生材質、公開再發布權利後，才進行串接。
+
+## 0.88.6
+詳見 tools/V0886-GUIDE.md。UV 逐面備援與材質比較；舊 GLB 相容。外部牆面與橋墩僅 Rapier 獨立附加，橋面不取代現有路網；未完成真實城市驗收及 Photomap API。

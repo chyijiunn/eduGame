@@ -7,16 +7,18 @@ from convert_osm2world import readpath
 F=struct.Struct('<9f3B'); V=struct.Struct('<3d'); UV=struct.Struct('<2f'); N=50000; FT=struct.Struct("<9f3B6f")
 
 def glb(path, records, textured=False):
-    fmt=FT if textured else F; n=len(records)//fmt.size; pos=bytearray(); col=bytearray(); uv=bytearray(); lo=[math.inf]*3; hi=[-math.inf]*3
+    fmt=FT if textured else F; n=len(records)//fmt.size; pos=bytearray(); col=bytearray(); uv=bytearray(); fallback=bytearray(); lo=[math.inf]*3; hi=[-math.inf]*3
     for r in fmt.iter_unpack(records):
         for k in range(0,9,3):
             p=(r[k],r[k+1],-r[k+2]); pos.extend(struct.pack('<3f',*p)); col.extend(b'\xff\xff\xff\xff' if textured else bytes(r[9:12])+b'\xff')
+            if textured:fallback.extend(bytes(r[9:12])+b"\xff")
             for i in range(3):lo[i]=min(lo[i],p[i]);hi[i]=max(hi[i],p[i])
         if textured:uv.extend(struct.pack("<6f",*(r[k] if k%2==0 else 1-r[k] for k in range(12,18))))
-    data=pos+col+uv
+    data=pos+col+uv+fallback
     j={'asset':{'version':'2.0','generator':'PBFScape OBJ partitioner'},'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'mesh':0}],'meshes':[{'primitives':[{'attributes':{'POSITION':0,'COLOR_0':1},'mode':4,'material':0}]}],'materials':[{'doubleSided':True,'pbrMetallicRoughness':{'metallicFactor':0,'roughnessFactor':1}}],'buffers':[{'byteLength':len(data)}],'bufferViews':[{'buffer':0,'byteOffset':0,'byteLength':len(pos),'target':34962},{'buffer':0,'byteOffset':len(pos),'byteLength':len(col),'target':34962}],'accessors':[{'bufferView':0,'componentType':5126,'count':n*3,'type':'VEC3','min':lo,'max':hi},{'bufferView':1,'componentType':5121,'normalized':True,'count':n*3,'type':'VEC4'}]}
     if textured:
         j['bufferViews'].append({'buffer':0,'byteOffset':len(pos)+len(col),'byteLength':len(uv),'target':34962});j['accessors'].append({'bufferView':2,'componentType':5126,'count':n*3,'type':'VEC2'});j['meshes'][0]['primitives'][0]['attributes']['TEXCOORD_0']=2;j['images']=[{'uri':textured}];j['samplers']=[{'wrapS':10497,'wrapT':10497}];j['textures']=[{'source':0,'sampler':0}];j['materials'][0]['pbrMetallicRoughness']['baseColorTexture']={'index':0}
+        j['bufferViews'].append({'buffer':0,'byteOffset':len(pos)+len(col)+len(uv),'byteLength':len(fallback),'target':34962});j['accessors'].append({'bufferView':3,'componentType':5121,'normalized':True,'count':n*3,'type':'VEC4'});j['meshes'][0]['primitives'][0]['attributes']['_FALLBACK_COLOR']=3
     h=json.dumps(j,separators=(',',':')).encode();h+=b' '*((-len(h))%4)
     with path.open('wb') as f:f.write(struct.pack('<4sIIII',b'glTF',2,12+8+len(h)+8+len(data),len(h),0x4e4f534a));f.write(h);f.write(struct.pack('<II',len(data),0x004e4942));f.write(data)
     return n
@@ -71,6 +73,7 @@ def run(a):
     north=re.search(r'North direction:\s*\(\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)',header,re.I)
     projected=bool(getattr(a,'source_crs',None)); transform=None
     if projected:
+        if not (getattr(a,'attribution',None) or '').strip():raise ValueError('外部 CRS 模型須填寫真實來源與署名 --attribution')
         from pyproj import Transformer, CRS
         crs=CRS.from_user_input(a.source_crs)
         if not crs.is_projected and not crs.is_geographic:raise ValueError('需明確水平 CRS')
@@ -105,7 +108,9 @@ def run(a):
                     if not all(math.isfinite(x) and abs(x)<1e7 for x in q):raise ValueError("轉換後座標超出合理範圍")
                     w.write(V.pack(*q));count+=1
                 elif read_uv and line.startswith('vt '):
-                    uv=tuple(map(float,line.split()[1:3]));uvw.write(UV.pack(*uv) if len(uv)==2 and all(math.isfinite(x) for x in uv) else UV.pack(0,0));uvcount+=1
+                    try:uv=tuple(map(float,line.split()[1:3]))
+                    except ValueError:uv=()
+                    uvw.write(UV.pack(*uv) if len(uv)==2 and all(math.isfinite(x) and abs(x)<=1e5-1 for x in uv) else UV.pack(float('nan'),float('nan')));uvcount+=1
         if not count:raise ValueError('無 OBJ 頂點')
         print(f'頂點 {count:,}；開始分區',flush=True)
         handles=OrderedDict(); counts={}; tex_ids={}; tex_paths={}; tex_counts={}; group=''; objgroup=''; mat=''; seen=0; skipped=0; outside=0; degenerate=0; nv=0; nu=0
@@ -130,7 +135,7 @@ def run(a):
                     if um is not None and mat in textures:
                         for t in tokens:
                             try:
-                                j=int(t[1]);j=j-1 if j>0 else nu+j if j<0 else -1;uvs.append(UV.unpack_from(um,j*UV.size) if 0<=j<uvcount else None)
+                                j=int(t[1]);j=j-1 if j>0 else nu+j if j<0 else -1;q=UV.unpack_from(um,j*UV.size) if 0<=j<uvcount else None;uvs.append(q if q is not None and all(math.isfinite(x) for x in q) else None)
                             except (ValueError,IndexError):uvs.append(None)
                     if len(ids)<3:continue
                     pts=[]
@@ -176,7 +181,7 @@ def run(a):
                 with (temp/(k+'.bin')).open('rb') as f:
                     i=len(files)
                     while True:
-                        data=f.read((30000 if tex else N)*fmt.size)
+                        data=f.read((28000 if tex else N)*fmt.size)
                         if not data:break
                         name=f'{cellkey}_{i}.glb';num=glb(stage/name,data,tex);rec={'file':name,'triangles':num}
                         if tex:rec['texture']=tex;rec['fallbackColor']=list(FT.unpack_from(data)[9:12]);used_textures.add(tex)
@@ -185,7 +190,7 @@ def run(a):
                 with Image.open(tex_paths[name]) as im:
                     im.thumbnail((512,512));im.convert('RGB').save(stage/name,'JPEG',quality=80,optimize=True)
             entries=list(entries_by_key.values())
-            meta={'schema':'sim-drive-visual/1','cityId':m['id'],'cityVersion':m['version'],'origin':origin,'cellSize':cell,'modelOrigin':{'lat':olat,'lon':olon},'northSign':sign,'vertical':a.vertical,'yOffset':a.y_offset,'registration':'projected-to-WGS84-city-local' if projected else 'approximate-local-metric','filter':filter_pattern,'buildingOnly':building_only, 'triangles':seen,'materialMode':'shared-uv-jpeg' if textured else 'texture-centroid-color' if bake else 'diffuse-color','textureSampledFaces':sampled,'outside':outside,'skippedFaces':skipped,'degenerate':degenerate,'cells':entries,'source':obj.name,'sourceCRS':getattr(a,'source_crs',None),'verticalNote':getattr(a,'vertical_note',''),'textureCount':len(used_textures),'attribution':getattr(a,'attribution',None) or '© OpenStreetMap contributors; OSM2World; verify source and material licenses before redistribution'}
+            meta={'schema':'sim-drive-visual/1','cityId':m['id'],'cityVersion':m['version'],'origin':origin,'cellSize':cell,'modelOrigin':{'lat':olat,'lon':olon},'northSign':sign,'vertical':a.vertical,'yOffset':a.y_offset,'registration':'projected-to-WGS84-city-local' if projected else 'approximate-local-metric','filter':filter_pattern,'buildingOnly':building_only, 'triangles':seen,'materialMode':'shared-uv-jpeg' if textured else 'texture-centroid-color' if bake else 'diffuse-color','textureSampledFaces':sampled,'outside':outside,'skippedFaces':skipped,'degenerate':degenerate,'cells':entries,'source':obj.name,'sourceCRS':getattr(a,'source_crs',None),'verticalNote':getattr(a,'vertical_note',''),'textureCount':len(used_textures),'fallbackMode':'per-face-attribute' if textured else 'vertex-color','attribution':getattr(a,'attribution',None) or '© OpenStreetMap contributors; OSM2World; verify source and material licenses before redistribution'}
             (stage/'visual.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2));stage.rename(out)
         except BaseException:
             shutil.rmtree(stage,ignore_errors=True);raise
