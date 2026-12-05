@@ -45,6 +45,8 @@ function cycle(id,group,opts,caption,first=false){let el=$(id),b=tile('',opts[0]
 function switchTile(id,group,label,icon,on,off){let el=$(id),b=tile('',icon);b.id=id+'Tile';$(group).append(b);hideNative(el);function sync(){b.disabled=el.disabled;b.setAttribute('aria-pressed',String(el.checked));let text=label+(on&&off?' · '+(el.checked?on:off):'');let span=b.querySelector('.tile-label');if(span.textContent!==text)span.textContent=text}b.onclick=()=>{el.checked=!el.checked;el.dispatchEvent(new Event('change',{bubbles:true}));sync()};watchers.push(sync);sync();return b}
 cycle('facadeStyle','styleCycles',[['source','圖資原色','building'],['regional','區域風格','regional'],['neutral','中性','neutral']],'建築風格');
 cycle('cityDetail','styleCycles',[['0','簡化','detail0'],['1','標準','detail1'],['2','精細','detail2']],'城市細節');
+Object.assign(paths,{photoOriginal:'<path d="M2 17l10-5 10 5-10 5zM2 12l10-5 10 5M2 7l10-5 10 5"/>',photoAerial:'<rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="7" cy="8" r="2"/><path d="M2 17l6-6 4 4 4-5 6 7"/>',photoMixed:'<path d="M2 15l10-5 10 5-10 6zM6 17l12-6M10 19l12-6M2 9l10-5 10 5"/>'});
+cycle('photoMode','styleCycles',[['original','原始','photoOriginal'],['aerial','航照','photoAerial'],['mixed','混合','photoMixed']],'地表材質');
 cycle('gpuMode','renderCycles',[['auto','自動','auto'],['gpu','WebGL','gpu'],['canvas','Canvas','grid']],'引擎');
 cycle('gpuPreset','renderCycles',[['auto','自動','auto'],['mobile','低','muscleLow'],['normal','中','muscleMid'],['high','高','muscleHigh']],'效能');
 cycle('quality','renderCycles',[['0.75','0.75×','eyeLow'],['1','1×','eye'],['1.5','1.5×','eyeHigh']],'畫質');

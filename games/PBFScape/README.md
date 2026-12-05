@@ -1,8 +1,8 @@
-# PBFScape v0.88.8
+# PBFScape v0.88.9
 
 **PBFScape: Interactive 3D Map & Building Generator from PBF & Photomap**
 
-PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Protocolbuffer Binary Format）及其他原始圖資建立道路、地形與建築；透過 OSM2World 本機轉換、GLB 分區及 WebGL 2 在瀏覽器中漫遊、互動與模擬。Photomap API 高解析度航照整合為後續目標，目前支援選用已授權的 OBJ/MTL/UV 照片材質及 DTM；幾何與物理並非測量級。
+PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Protocolbuffer Binary Format）及其他原始圖資建立道路、地形與建築；透過 OSM2World 本機轉換、GLB 分區及 WebGL 2 在瀏覽器中漫遊、互動與模擬。Photomap 現支援選用本機已授權正射影像、OBJ/MTL/UV 照片材質及 DTM，全球航照 API 仍待實作；幾何與物理並非測量級。
 
 原 SIM DRIVE / GEO FIELD。這次重心轉為圖資處理、城市探索及科學交通模型。部署路徑、城市資料 schema、LocalStorage / IndexedDB 名稱均保持相容；**不必改名舊網站資料夾**。
 
@@ -20,7 +20,7 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 - Protomaps Hosted API 是動態向量地圖，Photomap 航照 API 尚未實作。原有本機 UV、城市資料、外部碰撞格式及物理保持不變。本版不含 0.89 LOD 優化。
 
 ## 安裝
-解壓縮 0.88.8.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
+解壓縮 0.88.9.zip，將內容覆蓋到原網站 sim-drive 資料夾。保留現有 `cities/` 及自行安裝的 `libs/rapier/`。本包不含城市資料、舊版單檔 HTML、合成測試城、測試場程式或測試圖片。舊站已經存在的過時檔不會因覆蓋而消失，可刪除舊版 `sim_drive_v*.html` 與 `maps/stream_demo/`。不要刪除自己建立的城市或材質。只需用 `index.html`，不需要單檔測試頁。
 
 啟動時先從城市目錄選 ID `praha`，也支援查找 `cities/praha/manifest.json`；無 Praha 則提示匯入／搜尋，不會轉入合成測試場。選其他城市、匯入、Overpass、動態圖資及原有城市 ZIP、GLB 格式不變。網站必須使用 HTTP(S)，file:// 需要手動匯入；舊版 localStorage 的 sedan 遷移至 SUV，不清除其他設定。
 
@@ -60,7 +60,10 @@ OpenStreetMap © OpenStreetMap contributors / ODbL 1.0 (https://www.openstreetma
 - 一般教學主線：原 `convert_pbf_mac.command` / Map Editor → OSM2World → `partition_city_model_mac.command`（原色或選用 UV）→ 載入 visual。無需官方資料。
 - 官方已知 CRS 的 OBJ：見 `tools/OSM2WORLD-GUIDE.md` 的 0.88.5 節。
 - 官方 DTM：`tools/import_dtm_mac.command`，見 `tools/DTM-GUIDE.md`。原城市不改動。
-- Photomap 僅為產品方向。待確認實際 API 供應者與其航照下載、快取、衍生材質、公開再發布權利後，才進行串接。
+- Photomap 0.88.9 支援本機及同站分區正射影像；全球 API 待確認實際供應者與其航照下載、快取、衍生材質、公開再發布權利後才串接。
 
 ## 0.88.6
 詳見 tools/V0886-GUIDE.md。UV 逐面備援與材質比較；舊 GLB 相容。外部牆面與橋墩僅 Rapier 獨立附加，橋面不取代現有路網；未完成真實城市驗收及 Photomap API。
+
+## v0.88.9 Photomap
+選用合法 RGB/RGBA GeoTIFF 航照，工具 `tools/import_photomap_mac.command` 對位、分區，輸出獨立 `photomap/`。設定 → 畫面與效能 → 地表材質（原始／航照／混合）；同區下「Photomap 航照」可選擇本機資料夾或重新讀取。亦可部署至 `cities/<id>/photomap/`。原始模式不請求航照；缺圖、錯誤及 Canvas 保留原始材質。每區最高 512px，近區最多 16 張常駐；非完整 LOD。未附真實影像，未串接全球 API。詳見 `tools/PHOTOMAP-GUIDE.md` 與 `TEST-REPORT-0889.md`。
