@@ -1,2 +1,0 @@
-# 0.88.11
-Browser raster: inverse affine sampling, ETRS89 UTM approximated with WGS84, XML/HTML error recognition, extension-independent file picker, Praha single-request WCS preset and browser download fallback. Synthetic EPSG:3045 axis-swapped affine TIFF tested in Node; JS syntax checked. Actual Czech TIFF, CORS, browser UI and physical alignment not tested. BigTIFF and other compression limitations remain. No bulk requests. Existing export limits retained.
