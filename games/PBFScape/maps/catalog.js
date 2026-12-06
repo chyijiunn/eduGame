@@ -17,7 +17,7 @@ async function loadCatalog(){
  await refreshLocalCities();
 }
 async function loadPackaged(){
- if(activeMap||elevationJob)return;let entry=mapCatalog.find(e=>e.id===$('packagedMap').value);if(!entry)return;
+ if(activeMap||elevationJob||gpsPending)return;let entry=mapCatalog.find(e=>e.id===$('packagedMap').value);if(!entry)return;
  const job={controller:new AbortController(),cancelled:false,started:Date.now()};activeMap=job;$('packagedMap').disabled=true;
  const controls=['fetchMap','refreshMap','importMap','clearCache','loadPackaged','fetchElevation','importStream'];controls.forEach(id=>$(id).disabled=true);
  let timer=setTimeout(()=>job.controller.abort('timeout'),60000),tick;try{
