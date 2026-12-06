@@ -61,6 +61,7 @@ cycle('mapTimeout','gpsActions',[['60','60 秒','clock'],['120','120 秒','clock
 cycle('mapServer','gpsActions',[['primary','Overpass DE','grid'],['alternate','Private.coffee','grid']],'伺服器');
 watchers.push(()=>{let b=$('fetchElevation');b.hidden=b.disabled;});
 
+cycle('collisionView','inspectCycles',[['normal','正常','eye'],['only','碰撞','boxes'],['overlay','疊合','layers']],'碰撞檢視');
 switchTile('inspectMap','inspectCycles','圖資檢驗','map');$('inspectCycles').prepend($('inspectMapTile'));
 cycle('weather','environmentCycles',[['1','晴','sun'],['0.58','雨','rain'],['auto','自動','sunRain']],'天氣');
 cycle('envFogMode','environmentCycles',[['off','無','noFog'],['on','有','fog'],['random','隨機','randomFog']],'霧氣');

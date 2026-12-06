@@ -13,3 +13,4 @@ SDGeocoder.mount(gpsCoords,{directSearch:true,queryId:'landmarkQuery',onSelect(i
 // City loading can assign coords without firing input. Clear the stale name on change of value.
 let lastGPSValue=gpsCoords.value;setInterval(()=>{if(gpsCoords.value!==lastGPSValue){lastGPSValue=gpsCoords.value;if(selectedPlaceCoords!==lastGPSValue)clearPlaceSelection()}},300);
 if(location.protocol==='https:'||location.protocol==='http:'||location.protocol==='file:')enableRapier();
+Object.defineProperties(window.driveLab,{collisionInspection:{get:()=>SDCollisionInspect.diagnostics},roadSurface:{get:()=>{let q=verticalSupport(scene,car.x,car.z,playerWheelCeiling(),false);return {level:q.road?.level??0,height:q.h,source:q.road?.heightSource||'地表高程／推估',roadId:q.road?.id??null,bridge:scene.bridgeDiagnostics,tunnelNodes:scene.tunnelDeckNodes?.size||0}}}});

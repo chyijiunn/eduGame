@@ -40,6 +40,6 @@ const SDExternalCollision=(()=>{
   cb.onchange=()=>{try{if(cb.checked&&!confirm('已核對資料授權、城市配準及高度基準？此功能只附加牆面、橋墩，不取代原碰撞。')){cb.checked=false;return;}switchOn(cb.checked);error='';}catch(e){error=e.message;}refresh();};
   clear.onclick=()=>{try{if(on)switchOn(false);request++;data=null;owner=null;revision++;error='';}catch(e){error=e.message;}refresh();};setInterval(()=>{try{refresh()}catch(e){/* other scripts may still be loading */}},600);
  }
- return {validate,add,bind,bridgeAudit};
+ return {validate,add,bind,bridgeAudit,get revision(){return revision+":"+on},get diagnostics(){return {loaded:!!data,enabled:on,triangles:data?.total||0,bridgeDeckAuditOnly:true}}};
 })();
 SDExternalCollision.bind();
