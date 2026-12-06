@@ -164,3 +164,6 @@ OpenStreetMap © OpenStreetMap contributors / ODbL 1.0 (https://www.openstreetma
 
 ## v0.88.9 Photomap
 選用合法 RGB/RGBA GeoTIFF 航照，工具 `tools/import_photomap_mac.command` 對位、分區，輸出獨立 `photomap/`。設定 → 畫面與效能 → 地表材質（原始／航照／混合）；同區下「Photomap 航照」可選擇本機資料夾或重新讀取。亦可部署至 `cities/<id>/photomap/`。原始模式不請求航照；缺圖、錯誤及 Canvas 保留原始材質。每區最高 512px，近區最多 16 張常駐；非完整 LOD。未附真實影像，未串接全球 API。詳見 `tools/PHOTOMAP-GUIDE.md` 與 `TEST-REPORT-0889.md`。
+
+## v0.89.6
+GPS nine tiles, city hierarchy, observation camera occlusion modes. See TEST-REPORT-0896.md.
