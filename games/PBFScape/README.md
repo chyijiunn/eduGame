@@ -1,3 +1,7 @@
+## v0.92.5 — Junction Preview 01
+
+新增智慧路口入口（觀察工具、設定左側），駕駛至目標後擷取路口場景，支援 2D/立體預覽、交通需求設定與 junction.json 匯出。尚未實作 JSCAD、個體流動及 AI 號誌控制。保留 v0.92.4 原功能與城市資產。詳見 [智慧路口說明](doc/JUNCTION-PREVIEW.md) 及 [本版測試](doc/TEST-REPORT-0925.md)。
+
 # PBFScape v0.92.3｜攝影機地形防穿透
 
 道路 WebGL 原本已停用背面剔除；本版修正攝影機進入地表的問題，於遮擋調整及平滑插值後限制最低高度，地下道採所在道路層的地板與頂板限制。保留橋梁下方觀察及原有物理。
@@ -12,7 +16,7 @@
 - 修正合法的 DenseNodes 空 `keys_vals` 陣列（包括完全省略、零長度 packed 欄位及正常終止符），依 [OSM PBF 格式](https://wiki.openstreetmap.org/wiki/PBF_Format)。不補造缺失節點。
 - Worker 握手、啟動錯誤／逾時時使用同一解碼器的本機主執行緒相容模式；解碼格式或容量錯誤仍正常停止，不盲目重試。相容模式可能短暫卡頓。
 - 預覽下方顯示選取檔名、解碼進度、JSON 估算大小、建立預覽狀態、匯入錯誤或無可繪製要素提示；失敗時提醒可能仍為先前圖資。原始容量上限不變。
-- 原有 JSON/XML/GZ、分區、高程、導航保留。更新時覆蓋網站程式，保留 cities 與自訂資產。確認 Map Editor 標題為 v0.92.1。詳見 `TEST-REPORT-0921.md`。
+- 原有 JSON/XML/GZ、分區、高程、導航保留。更新時覆蓋網站程式，保留 cities 與自訂資產。確認 Map Editor 標題為 v0.92.1。詳見 `doc/TEST-REPORT-0921.md`。
 - 尚未取得使用者的 tainan.osm.pbf；修正已知缺口，不宣稱確認該檔案失敗的唯一原因。
 
 # PBFScape v0.92｜網頁直接匯入 OSM PBF
@@ -23,17 +27,17 @@
 - 保護上限：原始檔案、解壓 PBF 區塊總量、逐物件 UTF-8 JSON 估算量各 80,000,000 bytes；最多 600,000 物件、單一差值欄位最多 1,000,000 筆。這些並非等同 80 MB XML 或實際 RAM 峰值，手機可能需更小範圍。大型資料使用原 Mac 離線工具。需支援 Web Worker 與 DecompressionStream('deflate') 的現代瀏覽器，建議 GitHub Pages HTTPS。
 - 操作：BBBike 選取小區域 → 下載 PBF → Map Editor 原始圖資 → 匯入 PBF → 核對範圍 → 選用高程 → 建立分區 → 城市 ZIP。初次建議 2 × 2 km，依實際資料量擴大；並非容量保證。解析時可取消；100% 表示已讀完原始檔案，後續預覽／分區仍需運算。
 - 升級：覆蓋原網站程式，保留 `cities/`、既有自訂模型、航照、`libs/rapier/` 等自行安裝的內容。新增兩個 JS 檔不可漏傳。主觀察頁的匯入按鈕仍沿用原有城市包／JSON 流程，不直接接受原始 PBF。
-- 規格：https://wiki.openstreetmap.org/wiki/PBF_Format ；授權：https://www.openstreetmap.org/copyright 。解碼器為本次新增的無第三方依賴實作；未從外部載入解碼程式。測試範圍及限制見 `TEST-REPORT-092.md`。
+- 規格：https://wiki.openstreetmap.org/wiki/PBF_Format ；授權：https://www.openstreetmap.org/copyright 。解碼器為本次新增的無第三方依賴實作；未從外部載入解碼程式。測試範圍及限制見 `doc/TEST-REPORT-092.md`。
 
 # v0.91 導航更新
 
-GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模擬車輛位置，OSRM 取得路線；右上小地圖顯示路線、轉向與剩餘距離。公共服務低用量、同意後才送出、偏航重算受限、路線不永久保存。原圖資架構及工具保留。詳見 `tools/NAVIGATION-GUIDE.md`、`TEST-REPORT-091.md`。
+GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模擬車輛位置，OSRM 取得路線；右上小地圖顯示路線、轉向與剩餘距離。公共服務低用量、同意後才送出、偏航重算受限、路線不永久保存。原圖資架構及工具保留。詳見 `tools/NAVIGATION-GUIDE.md`、`doc/TEST-REPORT-091.md`。
 
 # PBFScape v0.9 整合功能交付
 
-立體道路／地下縱剖面、相容碰撞、道路層級起點與串流高度保護、碰撞檢視、統一 Map Editor 工作區與外部碰撞 OBJ 轉換。升級時保留 cities 與 libs/rapier。詳見 [0.9 使用說明](tools/V09-GUIDE.md) 及 [實際測試報告](TEST-REPORT-09.md)。真實 Rapier、瀏覽器、城市及精細參數驗收仍待完成；橋面僅檢核、圖層仍分別匯入，不能稱為完整正式驗收。
+立體道路／地下縱剖面、相容碰撞、道路層級起點與串流高度保護、碰撞檢視、統一 Map Editor 工作區與外部碰撞 OBJ 轉換。升級時保留 cities 與 libs/rapier。詳見 [0.9 使用說明](tools/V09-GUIDE.md) 及 [實際測試報告](doc/TEST-REPORT-09.md)。真實 Rapier、瀏覽器、城市及精細參數驗收仍待完成；橋面僅檢核、圖層仍分別匯入，不能稱為完整正式驗收。
 
-> v0.89.5：GPS 一次定位、自動 Overpass 重試／備援、出生點對位與定位快取保護。詳見 TEST-REPORT-0895.md。
+> v0.89.5：GPS 一次定位、自動 Overpass 重試／備援、出生點對位與定位快取保護。詳見 doc/TEST-REPORT-0895.md。
 
 # v0.89.4｜高密度分區自動接合
 
@@ -47,7 +51,7 @@ GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模�
 - 原城市與精細圖資的邊界不等於物理邊界。前方地形及圖資完成後更新場景，Rapier 既有靜態碰撞交易先建立新碰撞體、成功才移除舊邊界。相容模式依新場景 bounds 行駛。缺少資料、碰撞建置失敗、競速或官方 DTM 高程不相容時保留安全邊界。
 - 設定 → 圖資 → 動態地圖擴展：維持自動擴展預設開啟（保留既有選擇），既有授權 Protomaps／專用 PMTiles／靜態 JSON／快取流程不變。沒有授權來源時不自動查詢公共 Overpass；可使用既有單次手動下載。靠近邊界主畫面顯示原因；詳細診斷在 i。關閉自動擴展停止新背景擴展請求，不是解除無圖資安全牆。
 - PRAHA 目前 GitHub manifest 高程來源為 Mapzen/Tilezen、非 officialDTM；具備合法且可取得的外圍圖資及同一高程基準時可使用擴展。未核實使用者台南的原始資料及授權來源設定。
-- 真實瀏覽器行車、Rapier WASM、外部圖資服務及手機 FPS 未驗收；隔離測試詳見 `TEST-REPORT-0893.md`。
+- 真實瀏覽器行車、Rapier WASM、外部圖資服務及手機 FPS 未驗收；隔離測試詳見 `doc/TEST-REPORT-0893.md`。
 
 ---
 
@@ -59,7 +63,7 @@ GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模�
 - WebGL 航照先以空間索引篩選圖磚再三角化，減少重複座標轉換。保留既有渲染引擎設定及 LOD。`i` 中顯示 Canvas 航照提交耗時、可視區塊及三角形上限；WebGL 顯示航照幾何 CPU 耗時。
 - 合併同一 OSM 關聯中不同區塊提供的缺失成員，接合雙端相鄰線段。河流關聯缺件時，僅在兩端均位於城市範圍同一外側的情形補接外環，並要求已知河流中心線落在水域內；保留已知內環。不完整的關聯仍標示缺件，不能視為完整原始 OSM 幾何。範圍內斷裂不任意封閉。僅對分區城市啟用推估。水域索引避免對外接矩形全域細分；深水且無地面道路的單一水域內部略過不必要的地形細分。既有水文公式未改，推估水面加入既有水文模型，不是實測水深。
 - PRAHA Relation 19221 的現有圖資抽查：7 個有幾何成員、32 個空白成員；已知 620 節點外環兩端均在城市東北方外部；補接後保留 6 個已知內環，城市範圍內 22 個主河道中心線樣本均落在水域，橋附近 4 個抽查點亦然。未在實際駕駛畫面驗收，缺件可能仍有未知島嶼或邊界。
-- 測試見 `TEST-REPORT-0892.md`。未更改下載服務授權條件或已下載資料。
+- 測試見 `doc/TEST-REPORT-0892.md`。未更改下載服務授權條件或已下載資料。
 
 ---
 
@@ -73,7 +77,7 @@ GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模�
 - Canvas 支援航照紋理（裁切、透視細分與仿射貼圖），每幀最多 3600 貼圖三角形；WebGL 2 維持原 GPU 貼圖路徑。小地圖青色網格為航照覆蓋區；設定顯示所在地的航照載入狀態及實際引擎。原始模式不貼圖。
 - 航照模式僅對明確非建築專用、ground-relative GLB 的同一完整不透明圖磚內、近地面三角形進行視覺抑制；未知或高架模型不移除。混合模式保留道路。碰撞不變。
 - 水域多邊形在地表／航照後繪製；每一河流中心線只補繪未被已知水域外框涵蓋的河段，保留島嶼內環，排除涵管、地下或覆蓋水道。僅視覺補繪，推估寬度不作為水深與浮力資料。若原始 OSM 沒有河流中心線或完整水域資料，或高程遮蔽水面，仍可能缺水。
-- 未驗收真實 PRAHA 圖資及 GPU/Canvas 完整駕駛；詳見 TEST-REPORT-0891.md。
+- 未驗收真實 PRAHA 圖資及 GPU/Canvas 完整駕駛；詳見 doc/TEST-REPORT-0891.md。
 
 ## 航照第一階段：自動批次
 - 選城市及選區 → 搜尋並取得 → 核對來源、服務條款和授權 → 一次確認。每批 50 區、每批 HTTP 100 次上限，單一請求間隔至少 750 ms，每批休息 10 秒後自動繼續。單次工作最多 2500 區。這些預設不是服務允許的使用量；禁止批次時不得開始。
@@ -86,7 +90,7 @@ GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模�
 - 航照及詳細模型共用方向預測及載入優先原則，基礎 PBF 保留原來的物理有效窗口。細部模型近區 UV、中區顏色、遠區原始 OSM 建築；不隨視覺 LOD 移除碰撞。建築可見範圍使用既有空間索引。原有自動畫質與 FPS 診斷沿用，新增航照估計、LOD 及模型統計（`driveLab.rendering`）。
 - `python3 tools/compress_visual.py /path/to/city/visual` 建立可選 `.glb.gz` 傳輸副檔，保留原始 GLB 與座標，支援解壓失敗回原檔。這不是 Meshopt 或 Draco；真正幾何壓縮仍待實作，無需重新轉換既有圖資。
 - 既有 manifest `assets.base` / `assets.detail` / `assets.photomap` 可分別指定 HTTPS 外部目錄或相對路徑，例如 `{"assets":{"detail":"https://your-authorized-cdn.example/praha/visual/","photomap":"https://your-authorized-cdn.example/praha/photomap/"}}`。外部伺服器需提供 CORS 並確保有再散布權。未建立 R2 帳戶或搬遷資料。
-- 本版未改 Rapier 物理公式，真實航照端點、實際瀏覽器 GPU、低階手機、Rapier 真實 WASM 仍須實測；參見 TEST-REPORT-089.md。
+- 本版未改 Rapier 物理公式，真實航照端點、實際瀏覽器 GPU、低階手機、Rapier 真實 WASM 仍須實測；參見 doc/TEST-REPORT-089.md。
 
 ---
 
@@ -109,7 +113,7 @@ GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模�
 
 若 CDN 不可用，網站管理者可在有網路及 npm 的 Mac 終端機內執行 `sh tools/install_rapier.sh`（固定版本、保留授權、已有資料夾不覆寫），再把生成的 `libs/rapier/` 放入網站。這是可選的本機備援，不是一般遊玩者的必要安裝步驟。此版沒有完成真實 WASM 運作及懸吊回歸驗收。
 
-詳細限制見 `TEST-REPORT-08813.md`。以下保留歷史版本文件。
+詳細限制見 `doc/TEST-REPORT-08813.md`。以下保留歷史版本文件。
 
 ---
 
@@ -128,7 +132,7 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 - 主畫面：圖資 → 精細模型下方「航照圖層」→ 匯入航照 ZIP，IndexedDB 城市分開保存，增量合併／清除。選擇城市時自動讀取內建 `photomap/` 與本機資料；原始模式不渲染航照。
 - 多包正式部署：使用 `python3 tools/merge_photomaps.py /path/cities/praha/photomap part1.zip part2.zip`，或 `tools/merge_photomaps_mac.command`；勿把多個 ZIP 的 photomap.json 直接覆蓋。
 - 城市 manifest 可選用 `assets: {base: "./tiles/", detail: "https://cdn.example.org/city/visual/", photomap: "./photomap/"}`（example.org 僅示意）；設定 CORS 與合法公開讀取。無欄位維持舊版路徑。
-- 真實端點、GPU 與瀏覽器尚待驗收；詳見 TEST-REPORT-08812.md。
+- 真實端點、GPU 與瀏覽器尚待驗收；詳見 doc/TEST-REPORT-08812.md。
 
 ## v0.88.10 三個製圖工作區
 - 駕駛頁設定最上方三個並排入口：Map Editor、OSM2World、Photomap。各自獨立頁面，左側主預覽、右側 300px 三欄方形圖磚，右上角小型 ⓘ，手機版上方預覽、下方操作。
@@ -186,7 +190,7 @@ PBFScape 專注於自動化三維城市建模。以 OpenStreetMap 的 PBF（Prot
 OpenStreetMap © OpenStreetMap contributors / ODbL 1.0 (https://www.openstreetmap.org/copyright)。依 OSMF 歸屬指引保留可見署名；公開分發衍生資料庫須確認 ODbL 共享義務。Protomaps Hosted API 自備金鑰、按需下載，遵守服務條款及既有請求限額。高程依 Mapzen/Tilezen AWS 資料來源條款（LICENSES/TERRAIN.md）；本機外部資料需另保存來源及授權。沒有附官方布拉格模型或第三方照片素材。
 
 ## 已知限制
-測試以 Chromium 內嵌模組及合成圖資／fetch 替身完成，並非正式 HTTP 網站實測；本環境禁止 Chromium 導覽外部或 file URL，GPU / Rapier WASM、Safari、實體手機效能及真實 Praha 均待驗證。原先查理大橋、東門陸橋問題尚未被本版解決。歷史測試見 TEST-REPORT.md，本版整合測試見 TEST-REPORT-0886.md。
+測試以 Chromium 內嵌模組及合成圖資／fetch 替身完成，並非正式 HTTP 網站實測；本環境禁止 Chromium 導覽外部或 file URL，GPU / Rapier WASM、Safari、實體手機效能及真實 Praha 均待驗證。原先查理大橋、東門陸橋問題尚未被本版解決。歷史測試見 doc/TEST-REPORT.md，本版整合測試見 doc/TEST-REPORT-0886.md。
 
 ## 0.88.5 操作入口
 - 一般教學主線：原 `convert_pbf_mac.command` / Map Editor → OSM2World → `partition_city_model_mac.command`（原色或選用 UV）→ 載入 visual。無需官方資料。
@@ -198,7 +202,7 @@ OpenStreetMap © OpenStreetMap contributors / ODbL 1.0 (https://www.openstreetma
 詳見 tools/V0886-GUIDE.md。UV 逐面備援與材質比較；舊 GLB 相容。外部牆面與橋墩僅 Rapier 獨立附加，橋面不取代現有路網；未完成真實城市驗收及 Photomap API。
 
 ## v0.88.9 Photomap
-選用合法 RGB/RGBA GeoTIFF 航照，工具 `tools/import_photomap_mac.command` 對位、分區，輸出獨立 `photomap/`。設定 → 畫面與效能 → 地表材質（原始／航照／混合）；同區下「Photomap 航照」可選擇本機資料夾或重新讀取。亦可部署至 `cities/<id>/photomap/`。原始模式不請求航照；缺圖、錯誤及 Canvas 保留原始材質。每區最高 512px，近區最多 16 張常駐；非完整 LOD。未附真實影像，未串接全球 API。詳見 `tools/PHOTOMAP-GUIDE.md` 與 `TEST-REPORT-0889.md`。
+選用合法 RGB/RGBA GeoTIFF 航照，工具 `tools/import_photomap_mac.command` 對位、分區，輸出獨立 `photomap/`。設定 → 畫面與效能 → 地表材質（原始／航照／混合）；同區下「Photomap 航照」可選擇本機資料夾或重新讀取。亦可部署至 `cities/<id>/photomap/`。原始模式不請求航照；缺圖、錯誤及 Canvas 保留原始材質。每區最高 512px，近區最多 16 張常駐；非完整 LOD。未附真實影像，未串接全球 API。詳見 `tools/PHOTOMAP-GUIDE.md` 與 `doc/TEST-REPORT-0889.md`。
 
 ## v0.89.6
-GPS nine tiles, city hierarchy, observation camera occlusion modes. See TEST-REPORT-0896.md.
+GPS nine tiles, city hierarchy, observation camera occlusion modes. See doc/TEST-REPORT-0896.md.
