@@ -1,3 +1,5 @@
+> v0.92：BBBike 已擷取的較小 `.osm.pbf` / `.pbf` 可直接在 Map Editor 網頁匯入，不需安裝 Osmium。全國或較大區域仍建議依下列離線方式擷取。網頁原始、解壓與 JSON 估算各 80 MB，並有 60 萬物件限制。
+
 # PBFScape v0.84.1 大型地圖離線製作（Mac）
 
 1. 從 Geofabrik 網站下載原始 `.osm.pbf`，**不需要解壓**：

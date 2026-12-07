@@ -1,3 +1,13 @@
+# PBFScape v0.92｜網頁直接匯入 OSM PBF
+
+- Map Editor (`map_editor.html`) 原始圖資／高程工作區可直接選擇 BBBike 的 Protocol Buffer (PBF)，副檔名 `.pbf` 或 `.osm.pbf`，不必改名或先轉 XML。保留 OSM XML、Overpass JSON、gzip 原有入口。
+- 以獨立 Web Worker (`tools/osm-pbf-worker.js`、`tools/osm-pbf.js`) 在本機逐區塊解析 OSM PBF，支援 raw、zlib、普通節點、DenseNodes、Way、Relation、字串表、差值與經緯度；保留原始 ID、tags、引用及宣告 bounds（若有）。忽略一般物件編輯歷史 metadata，不支援歷史檔及其他壓縮方法。PBF 並非 MVT 向量圖磚。
+- 解碼後直接產生原有 `{elements, bounds?}` 結構，交由 `SDOSM` 及 `SDTiles.pack` 製圖；既有高程、城市 ZIP/JSON、主觀察頁與 OSRM 不改動。城市 ZIP 仍保留 OSM 署名與 ODbL。
+- 保護上限：原始檔案、解壓 PBF 區塊總量、逐物件 UTF-8 JSON 估算量各 80,000,000 bytes；最多 600,000 物件、單一差值欄位最多 1,000,000 筆。這些並非等同 80 MB XML 或實際 RAM 峰值，手機可能需更小範圍。大型資料使用原 Mac 離線工具。需支援 Web Worker 與 DecompressionStream('deflate') 的現代瀏覽器，建議 GitHub Pages HTTPS。
+- 操作：BBBike 選取小區域 → 下載 PBF → Map Editor 原始圖資 → 匯入 PBF → 核對範圍 → 選用高程 → 建立分區 → 城市 ZIP。初次建議 2 × 2 km，依實際資料量擴大；並非容量保證。解析時可取消；100% 表示已讀完原始檔案，後續預覽／分區仍需運算。
+- 升級：覆蓋原網站程式，保留 `cities/`、既有自訂模型、航照、`libs/rapier/` 等自行安裝的內容。新增兩個 JS 檔不可漏傳。主觀察頁的匯入按鈕仍沿用原有城市包／JSON 流程，不直接接受原始 PBF。
+- 規格：https://wiki.openstreetmap.org/wiki/PBF_Format ；授權：https://www.openstreetmap.org/copyright 。解碼器為本次新增的無第三方依賴實作；未從外部載入解碼程式。測試範圍及限制見 `TEST-REPORT-092.md`。
+
 # v0.91 導航更新
 
 GPS 即時製圖第六顆按鈕改為導航，沿用地標搜尋。起點採模擬車輛位置，OSRM 取得路線；右上小地圖顯示路線、轉向與剩餘距離。公共服務低用量、同意後才送出、偏航重算受限、路線不永久保存。原圖資架構及工具保留。詳見 `tools/NAVIGATION-GUIDE.md`、`TEST-REPORT-091.md`。
