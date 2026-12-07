@@ -1,6 +1,0 @@
-# v0.89.5
-- GPS: HTTPS, explicit confirmation, one-shot browser location, automatic existing Overpass load; no application map-cache writes for browser-located initial map or its expansion. Manual coordinates retain existing cache behavior. External services receive geographic queries. External GA4 script not audited; no new analytics event or coordinate URL added.
-- Spawn: preserve requested coordinates, project to nearest eligible ground-level road if necessary; avoid mapped water/building interiors. Approximate geometry, not a lane-level or real-world safety guarantee. If no candidate, preserve old scene and report failure. Mini-map markers and accuracy radius retained across streaming windows.
-- Overpass: 502/503/504/network/timeout retry, 3s then 5s, at most 3 attempts; third uses other configured endpoint. 429 stops without switching. Timeout is per attempt. Cancellation covers requests and backoff. Existing server selector chooses preferred endpoint. Provider policies must be checked before public rollout.
-- Tests: all JS node --check; mocked actual requestOverpass and gpsSpawn functions: 502 then success, failover, 429 stop, cancel backoff, on-road exact position and off-road projection passed. No real browser, GPS permission, live Overpass, GA4 or physics drive test.
-- No city data or server deployment included; retain existing cities directory.

@@ -21,7 +21,7 @@ async function loadPackaged(){
  const job={controller:new AbortController(),cancelled:false,started:Date.now()};activeMap=job;$('packagedMap').disabled=true;
  const controls=['fetchMap','refreshMap','importMap','clearCache','loadPackaged','fetchElevation','importStream'];controls.forEach(id=>$(id).disabled=true);
  let timer=setTimeout(()=>job.controller.abort('timeout'),60000),tick;try{
- $('mapProgress').hidden=false;$('loadingMapHud').hidden=false;
+ $('mapProgress').hidden=false;$('cancelMap').hidden=false;$('loadingMapHud').hidden=false;
  const update=()=>{$('mapElapsed').textContent=' 已等待 '+Math.floor((Date.now()-job.started)/1000)+' / 60 秒';$('loadingMapHud').textContent='載入預載城市中'};update();tick=setInterval(update,250);
  $('catalogStatus').textContent='正在載入城市…';$('mapmsg').textContent='';
  if(entry.local){await startStreaming(entry.local,"local:",null,job.controller.signal);return}if(entry.manifest){let url=packageURL(entry.manifest,entry.base),manifest=await fetchPackageJSON(url,job.controller.signal);await startStreaming(manifest,url,null,job.controller.signal);return}let data;if(entry.file)data=await fetchPackageJSON(packageURL(entry.file,entry.base),job.controller.signal);else{if(!entry.parts.length||entry.parts.length>16)throw Error('分件數量無效');let parts=await Promise.all(entry.parts.map(p=>fetchPackageJSON(packageURL(p,entry.base),job.controller.signal)));if(parts.some(p=>!Array.isArray(p.elements)||p.remark))throw Error('分件不完整');let seen=new Map;for(const part of parts)for(const e of part.elements){let k=e.type+':'+e.id;if(seen.has(k)&&JSON.stringify(seen.get(k))!==JSON.stringify(e))throw Error('分件內存在衝突的 OSM ID：'+k);seen.set(k,e)}data={elements:[...seen.values()]};}
@@ -29,7 +29,7 @@ async function loadPackaged(){
  data={...data,simDrivePackage:{id:entry.id,name:entry.name,source:'OSM',version:entry.version||'未指定'}};
  clearTimeout(timer);clearInterval(tick);let result=await prepareCityElevation(data,job);if(job.cancelled||job.controller.signal.aborted)throw Error('已取消');acceptMap(data,result.built);activeMapRequest=null;await rememberMap(data,null,'網站預載 '+entry.id);showElevationWarning(result.warning);$('catalogStatus').textContent='城市已載入'+(result.warning?' · '+result.warning:'');$('mapmsg').textContent='';
  }catch(e){$('packagedMap').selectedIndex=-1;$('catalogStatus').textContent=job.cancelled?'已取消，原場景保持不變。':'城市載入失敗：'+e.message+'。原場景保持不變。';$('mapmsg').textContent=''}
- finally{clearTimeout(timer);clearInterval(tick);$('mapProgress').hidden=true;$('loadingMapHud').hidden=true;activeMap=null;$('packagedMap').disabled=!mapCatalog.length;controls.forEach(id=>$(id).disabled=false);$('loadPackaged').disabled=!mapCatalog.length;let warning=$('elevationStatus').textContent;updateElevationUI();if(warning.startsWith('高程未取得'))$('elevationStatus').textContent=warning}
+ finally{clearTimeout(timer);clearInterval(tick);$('mapProgress').hidden=true;$('cancelMap').hidden=true;$('loadingMapHud').hidden=true;activeMap=null;$('packagedMap').disabled=!mapCatalog.length;controls.forEach(id=>$(id).disabled=false);$('loadPackaged').disabled=!mapCatalog.length;let warning=$('elevationStatus').textContent;updateElevationUI();if(warning.startsWith('高程未取得'))$('elevationStatus').textContent=warning}
 }
 $('loadPackaged').onclick=loadPackaged;
 $('packagedMap').addEventListener('change',()=>{if(!activeMap&&!elevationJob)loadPackaged()});
