@@ -1,3 +1,11 @@
+# PBFScape v0.92.1｜PBF 預覽相容性修正
+
+- 修正合法的 DenseNodes 空 `keys_vals` 陣列（包括完全省略、零長度 packed 欄位及正常終止符），依 [OSM PBF 格式](https://wiki.openstreetmap.org/wiki/PBF_Format)。不補造缺失節點。
+- Worker 握手、啟動錯誤／逾時時使用同一解碼器的本機主執行緒相容模式；解碼格式或容量錯誤仍正常停止，不盲目重試。相容模式可能短暫卡頓。
+- 預覽下方顯示選取檔名、解碼進度、JSON 估算大小、建立預覽狀態、匯入錯誤或無可繪製要素提示；失敗時提醒可能仍為先前圖資。原始容量上限不變。
+- 原有 JSON/XML/GZ、分區、高程、導航保留。更新時覆蓋網站程式，保留 cities 與自訂資產。確認 Map Editor 標題為 v0.92.1。詳見 `TEST-REPORT-0921.md`。
+- 尚未取得使用者的 tainan.osm.pbf；修正已知缺口，不宣稱確認該檔案失敗的唯一原因。
+
 # PBFScape v0.92｜網頁直接匯入 OSM PBF
 
 - Map Editor (`map_editor.html`) 原始圖資／高程工作區可直接選擇 BBBike 的 Protocol Buffer (PBF)，副檔名 `.pbf` 或 `.osm.pbf`，不必改名或先轉 XML。保留 OSM XML、Overpass JSON、gzip 原有入口。
