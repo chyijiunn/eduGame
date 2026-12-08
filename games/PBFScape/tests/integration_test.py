@@ -9,7 +9,7 @@ for i,(dx,dz) in enumerate([(0,300),(300,0),(0,-300),(-300,0)],2):
 fixture['simDrivePackage']={'name':'Synthetic integration intersection'}
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),headless=True,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    for w,h in [(1366,768),(390,844),(768,1024),(1024,768)]:
+    for w,h in ([(int(v.split("x")[0]),int(v.split("x")[1])) for v in os.environ["PBF_TEST_SIZES"].split(",")] if os.environ.get("PBF_TEST_SIZES") else [(1366,768),(390,844),(768,1024),(1024,768)]):
         page=browser.new_page(viewport={'width':w,'height':h},accept_downloads=True,has_touch=w<800)
         errors=[]; page.on('pageerror',lambda e:errors.append(str(e)))
         def serve(route):
@@ -32,20 +32,31 @@ with sync_playwright() as p:
         html=html.replace('<head>','<head><base href="'+BASE+'"><script>window.fetch=async()=>new Response(JSON.stringify({schema:1,maps:[]}),{status:200});</script>',1)
         page.set_content(html,wait_until='load');assert page.evaluate('!!window.PBFJunctionPreview'),errors;page.evaluate('(data)=>driveLab.load(data)',fixture)
         page.wait_for_function('!driveLab.scene.empty');page.evaluate('driveLab.pause(true); car.x=0;car.z=0;driveLab.pause(false)')
-        page.locator('#pj-launch').click();page.wait_for_function('paused===true')
-        page.locator('#pj-radius').select_option('50');page.locator('#pj-build').click();page.wait_for_function('PBFJunctionPreview.snapshot?.entryPoints.length===4')
+        assert page.locator('#viewTools #pj-launch').count()==0
+        assert page.locator('#raceCycles').evaluate('(el)=>el.parentElement.lastElementChild.id==="pj-launch-group"')
+        page.locator('#settings').click();page.locator('#raceCycles').locator('..').locator('summary').click();page.locator('#pj-launch').click();page.wait_for_function('paused===true')
+        assert not page.locator('#drawer').evaluate('(el)=>el.classList.contains("open")')
+        assert page.locator('#view').evaluate('(el)=>!!el.closest("[inert]")');assert page.locator('#pj-settings').is_visible();assert page.locator('#pj-info-btn').is_hidden()
+        assert page.locator('#pj header,#pj footer,#pj-status').count()==0
+        assert page.locator('#pj-canvas').bounding_box()=={'x':0,'y':0,'width':w,'height':h}
+        page.locator('#pj-settings').click();page.wait_for_function('document.getElementById("pj-drawer").classList.contains("open")')
+        page.locator('#pj-msg').wait_for(state='visible');page.locator('#pj-scale').wait_for(state='visible');tile=page.locator('#pj-build').bounding_box();assert abs(tile['width']-tile['height'])<2 and tile['width']>=44
+        if os.environ.get('PBF_UI_SCREENSHOTS'): page.screenshot(path=f'/tmp/pbf-drawer-{w}x{h}.png',animations='disabled')
+        page.locator('#pj-info-btn').click();assert page.locator('#pj-info').is_visible();page.locator('#pj-info-btn').click();assert page.locator('#pj-info').is_hidden()
+        page.locator('#pj-layer-section summary').click();page.locator('#pj-buildings-tile').click();assert page.locator('#pj-buildings-tile').get_attribute('aria-pressed')=='false';page.locator('#pj-buildings-tile').click();page.locator('#pj-layer-section summary').click()
+        [page.locator('#pj-radius-tile').click() for _ in range(3)];assert page.locator('#pj-radius').input_value()=='50';page.locator('#pj-build').click();page.wait_for_function('PBFJunctionPreview.snapshot?.entryPoints.length===4')
         assert page.evaluate('PBFJunctionPreview.snapshot.signals.length===1')
-        before=page.evaluate('({x:car.x,z:car.z,t:traffic.time})');page.locator('#pj-3d').click();box=page.locator('#pj-canvas').bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']/2+45,box['y']+box['height']/2+25,steps=5);page.mouse.up();page.mouse.wheel(0,-100)
-        page.locator('#pj-2d').click();page.locator('#pj-reset').click();page.wait_for_timeout(100)
+        before=page.evaluate('({x:car.x,z:car.z,t:traffic.time})');page.locator('#pj-settings').click();page.locator('#pj-3d').click();page.locator('#pj-shade').click(position={'x':5,'y':5});page.wait_for_timeout(220);box=page.locator('#pj-canvas').bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']/2+45,box['y']+box['height']/2+25,steps=5);page.mouse.up();page.mouse.wheel(0,-100)
+        page.locator('#pj-settings').click();page.locator('#pj-2d').click();page.locator('#pj-reset').click();page.keyboard.press('Escape');page.wait_for_timeout(240)
         coords=page.evaluate('''()=>{let el=document.getElementById('pj-canvas'),b=el.getBoundingClientRect(),q=PBFJunctionPreview.snapshot.entryPoints[0],z=Math.min(b.width,b.height)/(2*50+36);return {x:b.x+b.width/2+q.x*z,y:b.y+b.height/2-q.z*z}}''')
-        page.mouse.click(coords['x'],coords['y']);assert page.locator('#pj-entry').is_visible()
+        (page.touchscreen.tap if w<800 else page.mouse.click)(coords['x'],coords['y']);page.locator('#pj-entry').wait_for(state='visible')
         page.locator('#pj-car').evaluate('(el)=>{el.value=600;el.dispatchEvent(new Event("input"))}');assert page.evaluate('PBFJunctionPreview.snapshot.entryPoints.some(e=>e.vehicleDemand===600)')
-        page.locator('#pj-entry-close').click();page.locator('#pj-settings').click();assert page.locator('#pj-drawer').is_visible();page.keyboard.press('Escape');assert page.locator('#pj-drawer').is_hidden()
+        page.locator('#pj-entry-close').click();assert page.locator('#pj-drawer').is_visible();page.keyboard.press('Escape');page.wait_for_function('!document.getElementById("pj-drawer").classList.contains("open")');assert page.locator('#pj-drawer').get_attribute('inert') is not None;page.locator('#pj-settings').click()
         with page.expect_download() as d: page.locator('#pj-export').click()
         data=json.loads(Path(d.value.path()).read_text());assert data['entryPoints'][0]['vehicleDemand']==600
         assert before==page.evaluate('({x:car.x,z:car.z,t:traffic.time})')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        page.locator('#pj-back').click();assert page.locator('#pj').is_hidden();assert page.evaluate('!paused')
+        page.locator('#pj-back').click();assert page.locator('#pj').is_hidden();assert page.evaluate('!paused');assert not page.locator('#view').evaluate('(el)=>!!el.closest("[inert]")')
         page.wait_for_function('(t)=>traffic.time>t',arg=before['t']);assert not errors,errors
         print(f'PASS full host Chromium {w}x{h}: real scripts + synthetic OSM, pause/build, 4 entries, signal, 3D drag, demand, JSON, resume',flush=True)
         page.close()

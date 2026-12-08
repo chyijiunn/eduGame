@@ -10,16 +10,16 @@ with sync_playwright() as p:
     for w,h in [(1366,768),(390,844),(768,1024),(1024,768)]:
         page=browser.new_page(viewport={'width':w,'height':h},accept_downloads=True,has_touch=w<800)
         errors=[]; page.on('pageerror',lambda e:errors.append(str(e)))
-        page.set_content(html);page.locator('#pj-launch').click();page.wait_for_function('window.isPaused()')
-        page.locator('#pj-build').click();page.wait_for_function('window.PBFJunctionPreview.snapshot?.entryPoints.length===4');page.wait_for_timeout(120)
+        page.set_content(html);page.locator('#pj-launch').click();page.wait_for_function('window.isPaused()');page.locator('#pj-settings').click()
+        page.locator('#pj-build').click();page.wait_for_function('window.PBFJunctionPreview.snapshot?.entryPoints.length===4');page.wait_for_timeout(240)
         assert page.locator('#pj').is_visible()
-        page.locator('#pj-3d').click();page.wait_for_function('window.PBFJunctionPreview.mode==="3D"');box=page.locator('#pj-canvas').bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']/2+45,box['y']+box['height']/2+25,steps=5);page.mouse.up();page.mouse.wheel(0,-100)
-        page.locator('#pj-2d').click();page.locator('#pj-reset').click();page.wait_for_timeout(120)
+        page.locator('#pj-settings').click();page.locator('#pj-3d').click();page.locator('#pj-shade').click(position={'x':5,'y':5});page.wait_for_timeout(220);page.wait_for_function('window.PBFJunctionPreview.mode==="3D"');box=page.locator('#pj-canvas').bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']/2+45,box['y']+box['height']/2+25,steps=5);page.mouse.up();page.mouse.wheel(0,-100)
+        page.locator('#pj-settings').click();page.locator('#pj-2d').click();page.locator('#pj-reset').click();page.keyboard.press('Escape');page.wait_for_timeout(240)
         # With fit, entry north is near top center. Use actual projection and snapshot to calculate pixel.
         coords=page.evaluate('''()=>{let el=document.getElementById('pj-canvas'),b=el.getBoundingClientRect(),q=PBFJunctionPreview.snapshot.entryPoints[0],z=Math.min(b.width,b.height)/(2*150+36);return {x:b.x+b.width/2+q.x*z,y:b.y+b.height/2-q.z*z}}''')
-        page.mouse.click(coords['x'],coords['y']);assert page.locator('#pj-entry').is_visible()
+        page.mouse.click(coords['x'],coords['y']);page.locator('#pj-entry').wait_for(state='visible')
         page.locator('#pj-car').evaluate('(el)=>{el.value=600;el.dispatchEvent(new Event("input"))}');assert page.evaluate('PBFJunctionPreview.snapshot.entryPoints.some(e=>e.vehicleDemand===600)')
-        page.locator('#pj-entry-close').click();page.locator('#pj-settings').click();assert page.locator('#pj-drawer').is_visible();page.keyboard.press('Escape');assert page.locator('#pj-drawer').is_hidden()
+        page.locator('#pj-entry-close').click();assert page.locator('#pj-drawer').is_visible();page.keyboard.press('Escape');page.wait_for_function('!document.getElementById("pj-drawer").classList.contains("open")');assert page.locator('#pj-drawer').get_attribute('inert') is not None;page.locator('#pj-settings').click()
         with page.expect_download() as d:page.locator('#pj-export').click()
         assert d.value.suggested_filename=='junction.json'
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
