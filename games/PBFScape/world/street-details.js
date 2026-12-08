@@ -1,5 +1,5 @@
 'use strict';
-// v0.4 street scenery: deterministic visual layer, never added to physics colliders.
+// Street scenery: deterministic geometry; v0.926 pole/trunk colliders are generated independently of render LOD.
 function cityHash(n){let x=Math.sin(n*127.1+31.7)*43758.5453;return x-Math.floor(x)}
 function buildCityDetails(s,data,to){
  s.marks=[];s.props=[];s.arcades=0;const nearby=(x,z)=>s.grid.get(`${Math.floor(x/32)},${Math.floor(z/32)}`)||[];
