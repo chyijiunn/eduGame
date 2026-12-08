@@ -20,7 +20,7 @@ if(['car','bus','truck'].includes(id)){const r=Math.min(W*.2,H*.17,L*.105);box(0
 else if(id==='motorcycle'||id==='bicycle'){let r=Math.min(L*.185,H*.21);for(let y of [-.31,.31])wheel(0,y,r/H,r,W*.16);box(0,0,.35,.32,.66,.12,def.color);box(0,-.1,.51,.48,.27,.09,'#293444');box(0,.24,.63,.88,.05,.05,'#aeb8c4');box(0,.24,.44,.09,.08,.39,'#aeb8c4');if(id==='motorcycle')box(0,0,.36,.63,.33,.28,def.color);box(0,-.04,.69,.66,.26,.28,def.color,'rider');head(.91,H*.075)}
 else if(id==='wheelchair'){let r=H*.21;for(let x of [-.43,.43]){wheel(x,-.15,r/H,r,W*.12);wheel(x,.37,.095/H,.095,W*.12)}box(0,0,.39,.76,.55,.09,'#3b4655');box(0,-.24,.53,.76,.09,.30,'#3b4655');box(0,.05,.54,.64,.42,.30,def.color,'person');box(0,.22,.32,.63,.25,.14,'#42516a','person');head(.86,H*.10)}
 else if(def.kind==='pedestrian'){const r=H*.083;head(.90,r);box(0,0,.62,.69,.73,.35,def.color);for(let x of [-.22,.22])box(x,0,.23,.29,.43,.46,'#374151');for(let x of [-.40,.40])box(x,0,.57,.17,.36,.31,def.color);if(id==='elder')box(.47,.40,.30,.06,.06,.60,'#b69563','cane')}
-else if(id==='signal'){cyl(0,0,.50,Math.min(W,L)*.17,H,'#94a3b8');box(0,0,.85,.88,.82,.26,'#242b32');for(let [i,col] of ['#ef4444','#fbbf24','#22c55e'].entries())box(0,.43,.945-i*.087,.47,.10,.058,col,'lens')}
+else if(id==='signal'){cyl(0,0,.50,Math.min(W,L)*.17,H,'#94a3b8');box(0,0,.85,.88,.82,.26,'#242b32');for(let [i,col] of ['#ef4444','#fbbf24','#22c55e'].entries())box(0,.43,.945-i*.087,.47,.10,.058,col,'lens-'+['red','yellow','green'][i])}
 else if(id==='island'){box(0,0,.50,1,1,1,def.color);box(0,0,.94,.88,.94,.12,'#cbd5e1')}
 else{cyl(0,0,.5,W*.48,H,'#eab308');cyl(0,0,.78,W*.49,H*.10,'#e5e7eb')}
 // JSCAD geometry is converted from actual polygons, not a substitute mesh.
