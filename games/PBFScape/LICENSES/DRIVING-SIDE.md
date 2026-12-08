@@ -1,0 +1,5 @@
+# Offline traffic-side inference
+
+`junction/driving-data.js` uses generalized country outlines from the locally installed `pyogrio/tests/fixtures/naturalearth_lowres/naturalearth_lowres.shp` (Natural Earth low-resolution country dataset). Coordinates rounded to 5 decimal places; only exterior rings, country code, and manually assigned road-side category retained. Natural Earth data is public domain: https://www.naturalearthdata.com/about/terms-of-use/ . The source fixture's specific Natural Earth release date is not known. The boundaries are only used for approximate traffic-side inference and do not represent a legal or political determination of territorial boundaries.
+
+Traffic-side rules are independent authored mappings informed by OSM's driving-side documentation: https://wiki.openstreetmap.org/wiki/Key:driving_side and https://wiki.openstreetmap.org/wiki/Right-_and_left-hand_traffic . Explicit road-level OSM tags take priority. No new network or geolocation request is made. Small territories and border regions may need manual override. OSM attribution and existing data license conditions continue to apply separately.
