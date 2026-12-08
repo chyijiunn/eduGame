@@ -1,3 +1,10 @@
+## v0.928 — 智慧路口時變需求及交通模擬初版
+
+- 修正 JSCAD 官方 API `geometries.geom3` 命名；本機優先、jsDelivr／UNPKG 固定版本備援。真實套件仍待部署驗證。
+- 道路網來源分析、週間／週末、來源權重、可達出口 OD、R 代號與地圖折疊連動、連續漸層時間軸、固定步長微觀交通、關閉場景繪製、Seed、JSON schema 3。
+- IDM 型跟車與簡化避碰；完整 MOBIL、Social Force、行人穿越連通及安全號誌時相仍待完成。舊城市圖資缺少的土地利用資料顯示未知；新版 Overpass／PBF 轉換擴充標籤。
+- [操作與限制](doc/JUNCTION-0928.md) · [測試報告](doc/TEST-REPORT-0928.md)。所有 TEST-REPORT 統一位於 `/doc`。原部署網址不變，保留城市圖資、外部模型及本機 Rapier/JSCAD 套件。
+
 ## v0.927 — JSCAD 模型庫與 0.928 UI 提案
 
 新增 12 種參數化模型、OBB 碰撞形體、2D/3D 預覽、三軸倍率、模型與場景匯出。JSCAD 本機優先、固定 CDN 備援；真實套件尚未驗收，ZIP 不內含套件。保留原 URL、`cities/`、`libs/rapier/`、`libs/jscad/` 及自訂資產。全部 TEST-REPORT 在 `/doc`。

@@ -9,6 +9,7 @@ HERE=Path(__file__).resolve().parent
 MAX_XML=650_000_000
 MAX_JSON=350_000_000
 FILTERS=['w/highway','w/building','w/building:part','w/waterway','w/natural=water,coastline,wood,grassland,scrub,wetland','w/landuse=forest,grass,meadow,recreation_ground,village_green','w/leisure=park','r/type=building,restriction','r/building','r/building:part','r/natural=water,wood,grassland,scrub,wetland','r/waterway=riverbank','r/landuse=forest,grass,meadow,recreation_ground,village_green','r/leisure=park','n/highway=traffic_signals,crossing,street_lamp,motorway_junction','n/natural=tree','n/ele']
+FILTERS += [f'{kind}/{tag}' for kind in ('n','w','r') for tag in ('landuse=residential,commercial,retail,industrial,institutional','amenity=school,college,university,kindergarten,townhall,courthouse,police','office=government','tourism','shop','man_made=works')]
 
 def bounds(lat,lon,size,cols,rows,pad=0):
     x=cols*size/2+pad; z=rows*size/2+pad; lm=111320*math.cos(math.radians(lat))
