@@ -1,3 +1,9 @@
+## v0.927 — JSCAD 模型庫與 0.928 UI 提案
+
+新增 12 種參數化模型、OBB 碰撞形體、2D/3D 預覽、三軸倍率、模型與場景匯出。JSCAD 本機優先、固定 CDN 備援；真實套件尚未驗收，ZIP 不內含套件。保留原 URL、`cities/`、`libs/rapier/`、`libs/jscad/` 及自訂資產。全部 TEST-REPORT 在 `/doc`。
+
+[模型操作](doc/JUNCTION-0927.md) · [測試](doc/TEST-REPORT-0927.md) · [0.928 UI 規劃](doc/JUNCTION-0928-PLAN.md) · [可操作 UI 原型](doc/JUNCTION-0928-UI-PREVIEW.html)
+
 ## v0.926 — 路口拓樸、流量設定與 Rapier 碰撞
 
 - 智慧路口：建置後直接展開「路口流量設定」，入口下拉、地圖點選、數值、拉桿與 +100；車流／人流分開，總需求與 JSON schema 2。
