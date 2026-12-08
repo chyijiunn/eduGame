@@ -1,6 +1,6 @@
 /* Directional demand and graph-based origin/destination estimates. SI units. No network requests. */
 (function(root){'use strict';
-const kinds=['住宅','學校','機關','商業','觀光','工業','通勤','未知'], colors=['#ffffff','#a855f7','#4f46e5','#38bdf8','#22c55e','#facc15','#fb923c','#ef4444'];
+const kinds=['住宅','學校','機關','商業','觀光','工業','通勤','未知'], colors=['#000000','#4f46e5','#2563eb','#22c55e','#facc15','#fb923c','#ef4444','#a855f7','#ffffff'];
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z), peak=(h,c,w)=>Math.exp(-((h-c)**2)/(w*w));
 function classify(t={}){let l=t.landuse,a=t.amenity,b=t.building;if(['school','college','university','kindergarten'].includes(a)||['school','university','college','kindergarten'].includes(b))return '學校';if(t.office==='government'||l==='institutional'||['townhall','courthouse','police'].includes(a))return '機關';if(t.tourism&&!['no','information'].includes(t.tourism)||['theme_park','nature_reserve'].includes(t.leisure))return '觀光';if(l==='industrial'||['industrial','warehouse','factory'].includes(b)||t.man_made==='works')return '工業';if(['retail','commercial'].includes(l)||t.shop||['retail','commercial','office','supermarket'].includes(b))return '商業';if(l==='residential'||['apartments','house','residential','detached','terrace','dormitory'].includes(b))return '住宅';return null}
 function normalize(v){let sum=kinds.reduce((n,k)=>n+Math.max(0,+v[k]||0),0);return Object.fromEntries(kinds.map(k=>[k,sum?Math.max(0,+v[k]||0)/sum:k==='未知'?1:0]))}
