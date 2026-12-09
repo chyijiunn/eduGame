@@ -123,7 +123,7 @@ with sync_playwright() as p:
         page.locator('#pj-save-baseline').click();assert '已保存固定時制基準' in page.locator('#pj-event-status').inner_text()
         with page.expect_download() as dl:page.locator('#pj-export-study').click()
         downloaded=dl.value.path();report=json.loads(downloaded.read_text())
-        assert report['schemaVersion']==2 and report['events'][0]['released']==12 and report['baseline']['result']['mode']=='fixed'
+        assert report['schemaVersion']==3 and report['events'][0]['released']==12 and report['baseline']['result']['mode']=='fixed'
         assert len(report['phases'])>=2 and len(report['scene']['lanes'])>0 and report['performance']
         assert not report['inputsChanged']
         page.locator('#pj-control-mode').click();assert '人工' in page.locator('#pj-control-mode').inner_text()
