@@ -1,0 +1,11 @@
+# 技術知識入口
+現有 Skill 知識庫為主要來源，不複製。按任務讀取 `../../skill/knowledge/`；讀 `../../skill/AGENTS.md` 選擇技能。已知來源（來自 GitHub Skill v0.6.0 README）：
+- `../../skill/knowledge/sources.md`：原有來源與參考。
+- `../../skill/knowledge/gis-sources.md`：GIS 技術與授權。
+- `../../skill/observations/pbfscape-2026-12-07.md`：PBFScape 需求與觀察。
+- `../../skill/proposals/pbfscape-next-validation.md`：待驗證提案。
+- `../../skill/tests/GIS-CHECKLIST.md`：GIS 驗收。
+
+新增 Wiki 條目只在具有跨專案價值且不重複已有知識時進行；須記錄來源、日期、適用條件、方程/單位（如有）、證據及限制。原始論文、授權素材不得任意整份轉載。個別專案知識留原專案；待驗證想法留 proposal，不冒充定論。
+
+初版分類索引：物理/科學模型 → edu-physics、edu-simulation；GIS → edu-gis；效能與渲染 → edu-performance；UI → edu-ui-design；部署與資料安全 → edu-deployment。正式新增知識前先檢查既有 `skill/knowledge/`。
