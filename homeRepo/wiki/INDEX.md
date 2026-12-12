@@ -1,4 +1,8 @@
 # 技術知識入口
+## 科學模擬方法論（模擬任務必讀）
+- [科學模擬的建模與驗證依據](SIMULATION-FOUNDATIONS.md)：依據 Andrew Pontzen《科學模擬》章節，區分書中觀念與工程延伸，連結模型規格、校準/驗證、次網格、多尺度及不確定性。
+
+## 既有知識導航
 現有 Skill 知識庫為主要來源，不複製。按任務讀取 `../../skill/knowledge/`；讀 `../../skill/AGENTS.md` 選擇技能。已知來源（來自 GitHub Skill v0.6.0 README）：
 - `../../skill/knowledge/sources.md`：原有來源與參考。
 - `../../skill/knowledge/gis-sources.md`：GIS 技術與授權。

@@ -1,5 +1,5 @@
-# eduGame homeRepo v0.1
-AI 開發制度中樞｜適用範圍：maker / eduGame｜2026-12-11
+# eduGame homeRepo v0.2
+AI 開發制度中樞｜適用範圍：maker / eduGame｜2026-12-12
 
 ## 安裝（新增式，不重建既有 Repository）
 1. 解壓 ZIP，先對照 eduGame 根目錄；已有同名檔案或目錄時逐檔比較、合併，不盲目覆寫。
@@ -10,6 +10,12 @@ AI 開發制度中樞｜適用範圍：maker / eduGame｜2026-12-11
 
 ## 可直接貼給 AI
 > 本次工作只限 maker / eduGame。請先讀 https://github.com/chyijiunn/eduGame/blob/main/AGENTS.md，依 homeRepo 指示讀取實際專案、相關 Skill 和驗收規則，再執行本次工作。如果未取得入口或原始碼，請明確說明。不要自行推送、發布或修改共用規則。
+
+## 模擬頁面必讀（v0.2）
+- [製作規範](workflow/SIMULATION.md)（SIM-STD）與 [驗收程序](workflow/SIMULATION-ACCEPTANCE.md)（SIM-AC）是新建、修改與驗收的共同規則。
+- [模型規格單](templates/SIMULATION-MODEL-SPEC.md)、[驗收報告](templates/SIMULATION-TEST-REPORT.md) 供各專案複製使用。
+- [科學建模 Wiki](wiki/SIMULATION-FOUNDATIONS.md) 以使用者上傳書籍為依據，清楚區分原書觀念與工程延伸。
+- 模擬路由預設涵蓋 simulation/physics/gis 或已登記具有此類任務的專案；新專案純 UI 可用 `--simulation` 明確加入。
 
 ## 結構
 - `AGENTS.md`：本中樞的詳細工作入口；根目錄另有精簡入口。
@@ -28,9 +34,11 @@ python homeRepo/tools/route.py --root . --task ui --project pbfscape
 python homeRepo/tools/status.py --root .
 python -m unittest discover -s homeRepo/tests -v
 ```
+可加 `--simulation` 強制列入模擬規範及模板，例：`python homeRepo/tools/route.py --root . --task ui --simulation`。
+
 CLI 只讀檔，不上網、不修改、不提交；route 輸出是閱讀清單，不是自動載入或權限授予。若專案路徑尚未核實，先定位，禁止猜測。
 
-## 初版邊界
-保留 Skill v0.6.0，不建立重複 Skill、知識、測試。GitHub 已核對 `skill/README.md` 與 `skill/AGENTS.md`；根 AGENTS.md、CLAUDE.md 查詢回傳 404，不能保證所有分支皆無檔案。專案初始索引為 maker 對話摘要，未檢查線上版本及全部實際路徑；未核實者留空。安裝前以本機實況為準。
+## 版本邊界（v0.1 歷史與 v0.2 現況）
+保留 Skill v0.6.0，不建立重複 Skill、知識、測試。GitHub 已核對 `skill/README.md` 與 `skill/AGENTS.md`；初版曾遇根 AGENTS.md 與 CLAUDE.md 未取得。v0.2 已查閱 GitHub main 的根 AGENTS.md、homeRepo/AGENTS.md、skill/AGENTS.md、edu-simulation/SKILL.md 及 knowledge/sources.md；兩份入口與 v0.1 基準內容相符。未取得完整最新 checkout，其他同名檔仍須逐檔比對。專案初始索引為 maker 對話摘要，未檢查線上版本及全部實際路徑；未核實者留空。安裝前以本機實況為準。
 
 GitHub Pages / 公開 GitHub：所有本包檔案皆視為可公開。禁止放學生個資、校內文件、金鑰、私密對話、真實個人定位；私人任務細節留在本地受控位置。規則檔不能代替權限控制。沒有授權不得自行新增公開授權或修改既有 LICENSE。

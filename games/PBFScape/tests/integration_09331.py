@@ -1,0 +1,25 @@
+"""Actual separate documents via set_content; navigation policy prevents URL/IndexedDB roundtrip."""
+from pathlib import Path
+import os,re,json
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parent.parent
+exec((root/'tests/integration_0932.py').read_text().split('with sync_playwright() as p:')[0].split('BASE=')[1].split('\n',1)[1])
+def inline(path):
+ html=(root/path).read_text()
+ def script(m):
+  p=root/m[1].split('?')[0];return '<script>'+p.read_text().replace('</script',r'<\/script')+'</script>' if p.is_file() else ''
+ html=re.sub(r'<script src="([^"]+)"></script>',script,html)
+ html=re.sub(r'<link[^>]*href="([^"]+\.css[^\"]*)"[^>]*>',lambda m:'<style>'+(root/m[1].split('?')[0]).read_text()+'</style>',html)
+ return html.replace('<head>','<head><script>window.__CRUX_TEST__=true;Object.defineProperty(window,"localStorage",{value:{_m:new Map(),getItem(k){return this._m.get(k)??null},setItem(k,v){this._m.set(k,String(v))},removeItem(k){this._m.delete(k)}}});window.fetch=async()=>new Response(JSON.stringify({schema:1,maps:[]}));</script>',1)
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+ main=b.new_page();main.set_content(inline('index.html'),wait_until='load');main.wait_for_function('!!window.driveLab');main.evaluate('(data)=>driveLab.load(data)',fixture);main.wait_for_function('!driveLab.scene.empty');main.evaluate('driveLab.pause(true);car.x=0;car.z=0');assert main.evaluate('!window.PBFCruxFlow && !!document.querySelector("#pj-launch")')
+ data=main.evaluate('''()=>{let q=CruxTransfer.prepare(driveLab.scene,roadGraph(driveLab.scene),car,rawMap,aiDeck(car));return {...q,graph:{nodes:[...q.graph.nodes].map(([k,n])=>[k,{...n,in:[],out:[]}]),edges:q.graph.edges.map(e=>({...e,a:e.a.key,b:e.b.key}))}}}''');resume=main.evaluate('''()=>({pose:{x:car.x,z:car.z,y:car.y,yaw:car.yaw},vehicle:activeVehicle,raw:rawMap,origin:driveLab.scene.origin,name:driveLab.scene.name,stream:null})''');main.close()
+ restored=b.new_page();restored.set_content(inline('index.html'),wait_until='load');restored.wait_for_function('!!window.driveLab');restored.evaluate('''r=>{CruxTransfer.token=()=>"test";CruxTransfer.read=async()=>r;CruxTransfer.clear=async()=>{window.cleared=true}}''',resume);assert restored.evaluate('restoreCruxDriving()');assert restored.evaluate('window.cleared&&Math.abs(car.x)<.01&&Math.abs(car.z)<.01&&!driveLab.scene.empty');print('PASS raw map return + parked pose, injected handoff (not IndexedDB)',flush=True);restored.close()
+ for w,h in [(1366,768),(390,844),(768,1024),(1024,768)]:
+  page=b.new_page(viewport={'width':w,'height':h},has_touch=w<800);errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_content(inline('cruxflow/index.html'),wait_until='load')
+  # Use the exact adapter, but inline its dynamically loaded bridge as navigation is blocked.
+  page.evaluate('''(q)=>{q.graph.nodes=new Map(q.graph.nodes);for(let e of q.graph.edges){e.a=q.graph.nodes.get(e.a);e.b=q.graph.nodes.get(e.b);e.a.out.push(e);e.b.in.push(e)}window.fixturePayload=q}''',data)
+  page.evaluate('''async code=>{const append=document.head.append.bind(document.head);document.head.append=(el)=>{if(el.tagName==='SCRIPT'&&el.src.includes('junction/bridge.js')){const n=document.createElement('script');n.textContent=code;append(n);el.onload();return}return append(el)};try{await startCruxStandalone(fixturePayload)}finally{document.head.append=append}}''',(root/'junction/bridge.js').read_text());page.wait_for_function('!document.querySelector("#pj").hidden');page.locator('#pj-build').click();page.wait_for_function('PBFCruxFlow.running&&PBFCruxFlow.snapshot.signalGroups.length>0&&PBFCruxFlow.snapshot.signalGroups.every(g=>!g.movementIds.length||g.enabled)');assert page.evaluate('PBFCruxFlow.pedestrianMode')=='crossing';assert page.evaluate('typeof engineMode==="undefined"');page.wait_for_timeout(500);r=page.evaluate('PBFCruxFlow.renderer');assert r.get("frames",0)>0 or (r["state"]=="Canvas" and r["error"]);print(w,h,"renderer",r,flush=True)
+  page.evaluate('document.querySelector("#pj-ped-mode").click()');assert page.evaluate('PBFCruxFlow.pedestrianMode')=='none';page.wait_for_timeout(300);assert page.evaluate('PBFCruxFlow.simulation.pedestrianActive===0&&PBFCruxFlow.simulation.walkableEntries===0');page.evaluate('document.querySelector("#pj-ped-mode").click()');assert page.evaluate('PBFCruxFlow.pedestrianMode')=='full';page.evaluate('document.querySelector("#pj-ped-mode").click()');assert page.evaluate('PBFCruxFlow.pedestrianMode')=='crossing';page.evaluate('document.querySelector("#pj-3d").click()');page.wait_for_function('PBFCruxFlow.mode==="3D"');assert page.evaluate('PBFCruxFlow.performance.frames>0');page.evaluate('document.querySelector("#pj-renderer").click()');page.wait_for_function('PBFCruxFlow.renderer.state==="Canvas"');assert not errors,errors;print('PASS',w,h,'split document, default, 3 modes, auto-run, render and fallback',flush=True);page.close()
+ b.close()

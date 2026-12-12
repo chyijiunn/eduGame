@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from common import root_path, skill_map, skill_path
 from check import inspect
-from route import route
+from route import route, SIM_DOCS
 
 class HomeRepoTests(unittest.TestCase):
     def setUp(self):
@@ -35,4 +35,21 @@ class HomeRepoTests(unittest.TestCase):
         f=self.root/'homeRepo/projects/registry.json'; d=json.loads(f.read_text()); d['projects'][0]['verified_version']='0.91'; f.write_text(json.dumps(d)); self.assertTrue(any('evidence missing' in e for e in inspect(self.root)[0]))
     def test_duplicate_id(self):
         f=self.root/'homeRepo/projects/registry.json'; d=json.loads(f.read_text()); d['projects'].append(d['projects'][0]); f.write_text(json.dumps(d)); self.assertTrue(any('Duplicate project' in e for e in inspect(self.root)[0]))
+    def test_simulation_documents(self):
+        paths,_=route(self.root,['simulation','physics','simulation']); self.assertTrue(all(paths.count(p)==1 for p in SIM_DOCS)); self.assertEqual(paths.count('skill/skills/edu-simulation/SKILL.md'),1)
+    def test_gis_includes_simulation(self):
+        paths,_=route(self.root,['gis']); self.assertTrue(all(p in paths for p in SIM_DOCS))
+    def test_simulation_project_ui(self):
+        paths,_=route(self.root,['ui'],'pbfscape'); self.assertTrue(all(p in paths for p in SIM_DOCS))
+    def test_non_simulation_ui(self):
+        paths,_=route(self.root,['ui']); self.assertFalse(any(p in paths for p in SIM_DOCS))
+    def test_explicit_simulation_ui(self):
+        paths,_=route(self.root,['ui'],simulation=True); self.assertTrue(all(p in paths for p in SIM_DOCS))
+    def test_missing_simulation_document(self):
+        (self.root/SIM_DOCS[0]).unlink(); self.assertTrue(any(SIM_DOCS[0] in e for e in inspect(self.root)[0]))
+    def test_acceptance_template_ids(self):
+        import re
+        ids=lambda p: re.findall(r'^\| ([A-Z][0-9]{2}) \|', (self.root/p).read_text(), re.M)
+        ac=ids('homeRepo/workflow/SIMULATION-ACCEPTANCE.md'); report=ids('homeRepo/templates/SIMULATION-TEST-REPORT.md')
+        self.assertEqual(len(ac),22); self.assertEqual(ac,report); self.assertEqual(len(ac),len(set(ac)))
 if __name__=='__main__': unittest.main()

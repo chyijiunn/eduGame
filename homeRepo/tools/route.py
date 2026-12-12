@@ -5,7 +5,12 @@ sys.dont_write_bytecode = True
 from pathlib import Path
 from common import registry, skill_map, skill_path, root_path
 
-def route(root, tasks, project=None):
+SIM_TASKS = {'simulation', 'physics', 'gis'}
+SIM_DOCS = ['homeRepo/workflow/SIMULATION.md', 'homeRepo/workflow/SIMULATION-ACCEPTANCE.md',
+            'homeRepo/wiki/SIMULATION-FOUNDATIONS.md', 'homeRepo/templates/SIMULATION-MODEL-SPEC.md',
+            'homeRepo/templates/SIMULATION-TEST-REPORT.md']
+
+def route(root, tasks, project=None, simulation=False):
     skills=skill_map(root)
     routes=['AGENTS.md','homeRepo/AGENTS.md','homeRepo/projects/registry.json','skill/AGENTS.md']
     notes=[]
@@ -17,7 +22,13 @@ def route(root, tasks, project=None):
             notes.append('Inspect actual project files and version: '+path)
         else: notes.append('Locate actual project before editing: '+project)
         if not tasks: tasks=found['tasks']
+        simulation = simulation or bool(SIM_TASKS.intersection(found['tasks']))
     if not tasks: raise ValueError('Specify --task or --project')
+    simulation = simulation or bool(SIM_TASKS.intersection(tasks))
+    if simulation:
+        routes.extend(SIM_DOCS)
+        tasks = [*tasks, 'simulation']
+        notes.append('Simulation gates apply; use full or scoped workflow based on impact.')
     for t in dict.fromkeys(tasks):
         if t not in skills: raise ValueError('Unknown task: '+t)
         routes.append(skill_path(root,skills[t]))
@@ -25,9 +36,9 @@ def route(root, tasks, project=None):
     return routes,notes
 
 def main():
-    ap=argparse.ArgumentParser(description=__doc__); ap.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[2]); ap.add_argument('--task',action='append',default=[]); ap.add_argument('--project'); args=ap.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__); ap.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[2]); ap.add_argument('--task',action='append',default=[]); ap.add_argument('--project'); ap.add_argument('--simulation',action='store_true'); args=ap.parse_args()
     try:
-        paths,notes=route(args.root,args.task,args.project)
+        paths,notes=route(args.root,args.task,args.project,args.simulation)
         missing=0
         for i,p in enumerate(paths,1):
             ok=root_path(args.root,p).is_file(); missing+=not ok

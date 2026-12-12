@@ -4,4 +4,5 @@
 2. 讀 `homeRepo/projects/registry.json` 及目標專案實際原始碼、專案規則與版本紀錄。索引不是部署證據。
 3. 讀 `skill/AGENTS.md`，按任務載入相關 `skill/skills/<name>/SKILL.md`；不必全部載入。
 4. 依 `homeRepo/workflow/DEVELOPMENT.md` 執行、驗證與交付。不可未經授權推送、發布、修改共用規則或跨專案搜集資料。
-5. 若檔案無法讀取、規則有衝突或目標版本不明，說明限制，不虛構已讀、已修改或已通過測試。
+5. 模擬頁面（含既有模擬修補）必讀 `homeRepo/workflow/SIMULATION.md`、`homeRepo/workflow/SIMULATION-ACCEPTANCE.md`、`homeRepo/wiki/SIMULATION-FOUNDATIONS.md`；先定義模型與驗收門檻，依影響範圍執行關卡，不以動畫或靜態檢查替代科學驗證。
+6. 若檔案無法讀取、規則有衝突或目標版本不明，說明限制，不虛構已讀、已修改或已通過測試。

@@ -1,3 +1,11 @@
+## v0.933.1 — 分頁、行人模式與 WebGL2 初版
+
+PBFScape 與 CruxFlow 改為獨立文件，局部場景本機交接；三段行人模式、取消建築進出、建置後自動號誌及模擬、WebGL2 批次渲染與 Canvas 降級。[操作](doc/CRUXFLOW-09331.md) · [測試與限制](doc/TEST-REPORT-09331.md)。實際跨頁、GPU、手機效能仍待部署驗證。
+
+## v0.933 — CruxFlow DQN 與 AI 訓練工作台
+
+新增原生交通引擎的離線 Worker DQN 訓練、固定時制配對基準、八維獎勵、經驗回放、目標網路、檢查點與 IndexedDB 介面；補強行人區域路徑、入口分散及版本一致性。[操作及限制](doc/CRUXFLOW-0933.md) · [測試報告](doc/TEST-REPORT-0933.md)。高流量容量仍未達標，不代表 AI 已收斂或優於其他策略。
+
 ## v0.932 — CruxFlow Max Pressure 與 MPC
 
 最大壓力與有限時域預測控制、行人實際穿越區淨空、對向直行相容時相補強、共同評估及 schema 3 研究匯出。[操作及限制](doc/CRUXFLOW-0932.md) · [測試報告](doc/TEST-REPORT-0932.md)。高流量合成測試容量仍低，尚未校準，不代表控制績效已改善。

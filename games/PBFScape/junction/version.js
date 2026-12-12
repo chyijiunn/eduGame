@@ -1,0 +1,1 @@
+(function(root){'use strict';root.PBFCruxVersion=Object.freeze({version:'0.933.1',build:'09331'});if(typeof document!=='undefined'){let h=document.querySelector('#helpSection h3.version');if(h)h.textContent='PBFScape · v'+root.PBFCruxVersion.version;}})(globalThis);

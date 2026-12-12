@@ -10,7 +10,9 @@ REQUIRED = ['AGENTS.md','homeRepo/AGENTS.md','homeRepo/README.md','homeRepo/VERS
 'homeRepo/workflow/DEVELOPMENT.md','homeRepo/workflow/PERMISSIONS.md','homeRepo/workflow/RELEASE.md',
 'homeRepo/workflow/HANDOFF.md','homeRepo/workflow/LEARNING.md','homeRepo/templates/TASK.md',
 'homeRepo/templates/HANDOFF.md','homeRepo/templates/LEARNING-PROPOSAL.md',
-'homeRepo/integration/README.md','homeRepo/integration/CLAUDE.md','skill/AGENTS.md','skill/README.md']
+'homeRepo/workflow/SIMULATION.md','homeRepo/workflow/SIMULATION-ACCEPTANCE.md',
+'homeRepo/wiki/SIMULATION-FOUNDATIONS.md','homeRepo/templates/SIMULATION-MODEL-SPEC.md',
+'homeRepo/templates/SIMULATION-TEST-REPORT.md','homeRepo/integration/README.md','homeRepo/integration/CLAUDE.md','skill/AGENTS.md','skill/README.md']
 
 def inspect(root):
     errors, warnings = [], []
