@@ -1,5 +1,10 @@
 'use strict';
-function resize(){let d=typeof SDGPU!=='undefined'?SDGPU.resolution():Math.min(devicePixelRatio||1,1.5)*quality;W=canvas.width=Math.floor(innerWidth*d);H=canvas.height=Math.floor(innerHeight*d);resizeMini()}addEventListener('resize',resize);resize();
+// A canvas width/height assignment clears its drawing buffer even if unchanged.
+// Queue size changes and commit only inside the same frame that redraws the scene.
+let renderResizePending=true,renderResizeCount=0;
+function resize(){renderResizePending=true}
+function applyRenderResize(){if(!renderResizePending)return false;renderResizePending=false;let d=typeof SDGPU!=='undefined'?SDGPU.resolution():Math.min(devicePixelRatio||1,1.5)*quality;let w=Math.max(1,Math.floor(innerWidth*d)),h=Math.max(1,Math.floor(innerHeight*d)),changed=canvas.width!==w||canvas.height!==h;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;W=w;H=h;if(changed)renderResizeCount++;resizeMini();return changed}
+addEventListener('resize',resize);applyRenderResize();
 // Keep the visual camera above terrain, except on the occupied tunnel deck.
 function cameraGroundClearance(s,p,tunnel){
  if(s.empty)return p;
