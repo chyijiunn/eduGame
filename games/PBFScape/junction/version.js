@@ -1,1 +1,1 @@
-(function(root){'use strict';root.PBFCruxVersion=Object.freeze({version:'0.933.2',build:'09332'});if(typeof document!=='undefined'){let h=document.querySelector('#helpSection h3.version');if(h)h.textContent='PBFScape · v'+root.PBFCruxVersion.version;}})(globalThis);
+(function(root){'use strict';root.PBFCruxVersion=Object.freeze({version:'0.933.3',build:'09333'});if(typeof document!=='undefined'){let h=document.querySelector('#helpSection h3.version');if(h)h.textContent='PBFScape · v'+root.PBFCruxVersion.version;}})(globalThis);
