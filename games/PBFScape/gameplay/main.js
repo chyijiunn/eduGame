@@ -1,5 +1,5 @@
 'use strict';
-function simulationStep(dt){if(scene.empty)return;environmentStep(dt);envWeatherTime+=dt;if(traffic.scene!==scene)setupTraffic();let contactPoses=captureContactPoses();if(raceState.status!=='countdown')physics(dt);trafficStep(dt);stepRapierContacts(dt,contactPoses);raceStep(dt)}
+function simulationStep(dt){if(scene.empty)return;environmentStep(dt);envWeatherTime+=dt;if(traffic.scene!==scene)setupTraffic();let contactPoses=captureContactPoses(),bike=profile.bike&&!profile.human,before=bike?Math.hypot(car.vx,car.vz):0;if(raceState.status!=='countdown')physics(dt);let afterDrive=bike?Math.hypot(car.vx,car.vz):0;trafficStep(dt);stepRapierContacts(dt,contactPoses);if(bike)recordMotorcycleDeceleration(before,afterDrive,Math.hypot(car.vx,car.vz));raceStep(dt)}
 setupRaceUI();reset();if($('physicsRetry'))$('physicsRetry').onclick=retryRapier;rapierUI();setupEnvironment();setupAudio();setupTraffic();setCamera(0);$('view').focus({preventScroll:true});let last=performance.now(),ui=0;
 const driveTiming={rate:0,lastRunningRate:0,lastPhysicsMs:0,discardedSeconds:0,steps:0,physicsMs:0,renderMs:0,wallDt:0,windowWall:0,windowModel:0};
 function resetFrameClock(){last=performance.now();acc=0;driveTiming.rate=0;driveTiming.windowWall=driveTiming.windowModel=0;}
