@@ -5,6 +5,9 @@ sys.dont_write_bytecode = True
 from pathlib import Path
 from common import registry, skill_map, skill_path, root_path
 
+WEB_DOCS = ['homeRepo/workflow/WEB-DELIVERY.md','homeRepo/workflow/COPYRIGHT.md',
+            'homeRepo/wiki/REFERENCES.md','homeRepo/templates/WEB-RELEASE-RECORD.md',
+            'homeRepo/templates/SOURCE-RECORD.md','homeRepo/templates/COPYRIGHT-CHECKLIST.md']
 SIM_TASKS = {'simulation', 'physics', 'gis'}
 SIM_DOCS = ['homeRepo/workflow/SIMULATION.md', 'homeRepo/workflow/SIMULATION-ACCEPTANCE.md',
             'homeRepo/wiki/SIMULATION-FOUNDATIONS.md', 'homeRepo/templates/SIMULATION-MODEL-SPEC.md',
@@ -32,6 +35,7 @@ def route(root, tasks, project=None, simulation=False):
     for t in dict.fromkeys(tasks):
         if t not in skills: raise ValueError('Unknown task: '+t)
         routes.append(skill_path(root,skills[t]))
+    routes+=WEB_DOCS
     routes+=['homeRepo/workflow/DEVELOPMENT.md','homeRepo/workflow/PERMISSIONS.md','homeRepo/workflow/RELEASE.md']
     return routes,notes
 

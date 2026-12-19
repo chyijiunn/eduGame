@@ -1,20 +1,26 @@
-# eduGame homeRepo v0.2
-AI 開發制度中樞｜適用範圍：maker / eduGame｜2026-12-12
+# eduGame homeRepo v0.3
+AI 開發制度中樞｜適用範圍：maker / eduGame｜2026-12-19
 
 ## 安裝（新增式，不重建既有 Repository）
-1. 解壓 ZIP，先對照 eduGame 根目錄；已有同名檔案或目錄時逐檔比較、合併，不盲目覆寫。
+1. 解壓 ZIP，先備份現有檔案。2026-12-19 已比對 GitHub main 根 AGENTS.md 與 homeRepo 30 個檔案，與 v0.2 ZIP 完全相符；若你仍是該版，可合併覆蓋。若後來有其他改動，先核對差異，不盲目覆寫。
 2. 放置 `AGENTS.md` 及 `homeRepo/` 到 eduGame 根目錄（與 `skill/`、`games/` 同層）。保留原有 `skill/`、網頁、GA4 及部署設定。
-3. 在本機 eduGame 根目錄執行 `python homeRepo/tools/check.py --root .`（Python 3.10+，標準函式庫，無網路）。檢查輸出是否有 FAIL/WARN。
+3. （選用：本機結構檢查，不是網站部署必要步驟）在本機 eduGame 根目錄執行 `python homeRepo/tools/check.py --root .`（Python 3.10+，標準函式庫，無網路）。檢查輸出是否有 FAIL/WARN。
 4. 檢查 `git diff --stat`（新檔另用 `git status --short`）；確認後自行提交及推送。ZIP 本身不用上傳。
 5. Claude Code 可選用 `integration/CLAUDE.md` 內容合併至根目錄 `CLAUDE.md`；Codex 通常讀取根目錄 AGENTS.md，仍須確認實際讀取。一般 ChatGPT 不會自動讀 GitHub，需提供入口網址並有可用的讀取工具。
 
 ## 可直接貼給 AI
 > 本次工作只限 maker / eduGame。請先讀 https://github.com/chyijiunn/eduGame/blob/main/AGENTS.md，依 homeRepo 指示讀取實際專案、相關 Skill 和驗收規則，再執行本次工作。如果未取得入口或原始碼，請明確說明。不要自行推送、發布或修改共用規則。
 
-## 模擬頁面必讀（v0.2）
+## v0.3 新增共同關卡
+- [網頁交付](workflow/WEB-DELIVERY.md)（WEB-AC）：免不必要建置、可維護模組、渲染與模型分離、效能、資料/圖表、真實測試及部署。使用 [網頁交付紀錄](templates/WEB-RELEASE-RECORD.md) 或併入既有報告。
+- [公開著作權檢查](workflow/COPYRIGHT.md)（COPY-AC）、[第三方來源](THIRD-PARTY-NOTICES.md)、[參考依據](wiki/REFERENCES.md)；使用 [來源紀錄](templates/SOURCE-RECORD.md) 及 [檢核表](templates/COPYRIGHT-CHECKLIST.md)。
+- [近期 maker 經驗](wiki/MAKER-LESSONS-2026-12.md)：五個案例，含尚未完成之處與 Skill 更新提案。
+- 本次不更改 Skill、各專案及根 LICENSE。新增的中樞規則為待使用者合併的候選，未推送。
+
+## 模擬頁面必讀（保留 v0.2）
 - [製作規範](workflow/SIMULATION.md)（SIM-STD）與 [驗收程序](workflow/SIMULATION-ACCEPTANCE.md)（SIM-AC）是新建、修改與驗收的共同規則。
 - [模型規格單](templates/SIMULATION-MODEL-SPEC.md)、[驗收報告](templates/SIMULATION-TEST-REPORT.md) 供各專案複製使用。
-- [科學建模 Wiki](wiki/SIMULATION-FOUNDATIONS.md) 以使用者上傳書籍為依據，清楚區分原書觀念與工程延伸。
+- [科學建模 Wiki](wiki/SIMULATION-FOUNDATIONS.md) 保留書目背景，按獨立工程問題組織建模方法；區分原書觀念與工程規範。
 - 模擬路由預設涵蓋 simulation/physics/gis 或已登記具有此類任務的專案；新專案純 UI 可用 `--simulation` 明確加入。
 
 ## 結構
@@ -38,7 +44,9 @@ python -m unittest discover -s homeRepo/tests -v
 
 CLI 只讀檔，不上網、不修改、不提交；route 輸出是閱讀清單，不是自動載入或權限授予。若專案路徑尚未核實，先定位，禁止猜測。
 
-## 版本邊界（v0.1 歷史與 v0.2 現況）
+## 版本邊界（v0.1、v0.2 歷史）
 保留 Skill v0.6.0，不建立重複 Skill、知識、測試。GitHub 已核對 `skill/README.md` 與 `skill/AGENTS.md`；初版曾遇根 AGENTS.md 與 CLAUDE.md 未取得。v0.2 已查閱 GitHub main 的根 AGENTS.md、homeRepo/AGENTS.md、skill/AGENTS.md、edu-simulation/SKILL.md 及 knowledge/sources.md；兩份入口與 v0.1 基準內容相符。未取得完整最新 checkout，其他同名檔仍須逐檔比對。專案初始索引為 maker 對話摘要，未檢查線上版本及全部實際路徑；未核實者留空。安裝前以本機實況為準。
 
 GitHub Pages / 公開 GitHub：所有本包檔案皆視為可公開。禁止放學生個資、校內文件、金鑰、私密對話、真實個人定位；私人任務細節留在本地受控位置。規則檔不能代替權限控制。沒有授權不得自行新增公開授權或修改既有 LICENSE。
+
+v0.3 已實際比對公開中樞/入口所有 30 個檔案之 blob SHA；未取得完整 eduGame checkout。最新五個案例只檢視提供的開發資料，未重新執行專案測試、未確認線上版本，也未確認 Claude/Codex 真實載入。法律檢查是本包範圍的風險審查，不是全站清權或法律保證。

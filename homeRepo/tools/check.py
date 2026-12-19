@@ -14,6 +14,11 @@ REQUIRED = ['AGENTS.md','homeRepo/AGENTS.md','homeRepo/README.md','homeRepo/VERS
 'homeRepo/wiki/SIMULATION-FOUNDATIONS.md','homeRepo/templates/SIMULATION-MODEL-SPEC.md',
 'homeRepo/templates/SIMULATION-TEST-REPORT.md','homeRepo/integration/README.md','homeRepo/integration/CLAUDE.md','skill/AGENTS.md','skill/README.md']
 
+REQUIRED += ['homeRepo/workflow/WEB-DELIVERY.md','homeRepo/workflow/COPYRIGHT.md',
+'homeRepo/wiki/REFERENCES.md','homeRepo/wiki/MAKER-LESSONS-2026-12.md',
+'homeRepo/THIRD-PARTY-NOTICES.md','homeRepo/templates/WEB-RELEASE-RECORD.md',
+'homeRepo/templates/SOURCE-RECORD.md','homeRepo/templates/COPYRIGHT-CHECKLIST.md']
+
 def inspect(root):
     errors, warnings = [], []
     for path in REQUIRED:

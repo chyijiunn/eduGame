@@ -11,3 +11,10 @@
 - 實際讀取 GitHub main 根 AGENTS.md、homeRepo/AGENTS.md、skill/AGENTS.md、edu-simulation/SKILL.md、skill/knowledge/sources.md。兩份入口與 v0.1 基準內容相符；尚未比對完整 GitHub checkout 的其他檔案。
 - EPUB 直接檢視相關章節與版權資訊；Wiki 為自行整理的觀念與工程方法，未包含書籍原檔或摘錄。
 - 未測：完整 repo 安裝、各 Agent 實際載入、新規範在具體模擬頁面的數值/裝置驗收及部署。這些不能由中樞測試替代。
+
+# v0.3.0 驗證結果（2026-12-19）
+- 基準：原 v0.2 ZIP 與 GitHub main 的根 AGENTS.md + homeRepo 30 個檔案逐一比較 Git blob SHA，全相同，無單邊檔案。不是其餘 repo 的完整 checkout。
+- Python 單元測試：20/20 通過（原 15 項及新增 5 項）；涵蓋兩組關卡、缺失文件、模板 ID、近期專案路由，保留原 22 項 SIM-AC。測試 fixture 非原專案驗收。
+- 使用 GitHub 實際取得的 Skill 入口、README 和八個 Skill 文件，於獨立暫存安裝目錄執行 check.py：0 errors、36 WARN（12 個專案各自未核實路徑、來源版本及部署版本）。實際專案未包含在測試目錄；未宣稱全 repo 安裝。奇蝦 UI 路由實際列出 SIM/WEB/COPY 文件，無缺失。
+- ZIP 不含 Skill；獨立檢查會提示既有 Skill 十個檔案不存在，屬預期。純本機相對 Markdown 連結 47 個全有對應檔。
+- 五個案例的既有規格/報告只閱讀，未執行其實際應用、真機及數值測試。未執行 Codex/Claude 真實載入、GitHub 推送或部署，也未對整站和所有權利來源做法律清權。

@@ -1,4 +1,6 @@
 # 交付與驗收
+- [ ] 網頁依 [WEB-DELIVERY](WEB-DELIVERY.md)；對照 [WEB-RELEASE-RECORD](../templates/WEB-RELEASE-RECORD.md)。可合併既有驗收報告，適用核心 FAIL/NOT-RUN 標為開發候選。
+- [ ] 依 [COPYRIGHT](COPYRIGHT.md) 複查權利、來源及實際公開內容；未知/有爭議事項阻擋公開。
 - [ ] 模擬頁面依 [SIMULATION-ACCEPTANCE](SIMULATION-ACCEPTANCE.md) 出具驗收報告，檢查適用核心項；未達門檻標明未驗收候選。靜態通過不得代替數值或實機測試。
 - [ ] 核對需求、基礎版本、原始碼/分支，標示新版本。
 - [ ] 比對 UI 顯示、程式常數、README、交付檔名；確認 ZIP 中實際發布內容與部署入口一致。
