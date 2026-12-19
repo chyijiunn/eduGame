@@ -1,5 +1,5 @@
 # eduGame 開發代理入口
-適用於本工具箱及使用者明確要求採用本規範的科學模擬。不得以本文件取得額外權限。
+適用於本工具箱及使用者明確要求採用本規範的教育網頁、科學模擬與探究工具。不得以本文件取得額外權限。
 
 ## 優先順序
 使用者本次需求、目標專案既有規範與科學正確性優先；遇到衝突須解釋。不要因讀到本儲存庫而自行更改其他網站、部署、授權或公開資料。
@@ -16,7 +16,8 @@
 | 任務 | Skill |
 |---|---|
 | 介面、手機、相機操作 | edu-ui-design |
-| 科學模型、數據、控制變因 | edu-simulation |
+| 科學模型、模型數據、控制變因 | edu-simulation |
+| 資料紀錄、量測資料整理、圖表、比較、保存、匯入及匯出 | edu-data（按需搭配模擬、UI、部署 Skill） |
 | 剛體、摩擦、碰撞、時間 | edu-physics |
 | 挑戰、任務、回放、Seed | edu-gameplay |
 | 效能、GPU、粒子 | edu-performance |
@@ -25,6 +26,8 @@
 | OSM/PBF、DEM、航照、GPS、導航、3D 城市 | edu-gis（並按需讀取物理、UI、效能等 Skill） |
 
 工具箱位於 eduGame/skill/。templates/、examples/、tests/、knowledge/、proposals/ 均相對於 skill 目錄。工具箱只用於開發，不可要求正式網頁載入 skill 的程式檔；如需採用核心，內嵌經測試的版本。若從其他專案使用，先取得實際工具箱路徑。
+
+資料處理任務必讀 edu-data；適用時填其 DATA-RECORD-SPEC 及 DATA-CHECKLIST，可與原 MODEL-SPEC / TEST-REPORT 合併。不可把靜態或 mock 測試當實機驗證。
 
 ## 知識更新範圍
 僅整理 ChatGPT maker 專案內的開發對話與檔案；不讀取其他專案或一般聊天，除非使用者另行指定。公開文件避免私人對話原文或敏感資料。observations/ 保存回報與需求，proposals/ 保存未驗證方案，正式 Skill 保存已授權的通用開發原則；不可把原則或需求當成實測完成證據。

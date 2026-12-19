@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from common import root_path, skill_map, skill_path
 from check import inspect
-from route import route, SIM_DOCS, WEB_DOCS
+from route import route, SIM_DOCS, WEB_DOCS, DATA_DOCS
 
 class HomeRepoTests(unittest.TestCase):
     def setUp(self):
@@ -17,7 +17,7 @@ class HomeRepoTests(unittest.TestCase):
         shutil.copytree(package/'homeRepo',self.root/'homeRepo',ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copyfile(package/'AGENTS.md',self.root/'AGENTS.md')
         # Mock existing skill tree; these are intentionally empty fixtures, not real Skill tests.
-        for name in ['skill/AGENTS.md','skill/README.md']+[skill_path(self.root,s) for s in skill_map(self.root).values()]:
+        for name in ['skill/AGENTS.md','skill/README.md',*DATA_DOCS,'skill/observations/gyro-data-2026-12-19.md']+[skill_path(self.root,s) for s in skill_map(self.root).values()]:
             f=self.root/name; f.parent.mkdir(parents=True,exist_ok=True); f.write_text('fixture',encoding='utf-8')
     def test_valid_fixture(self):
         errors,warnings=inspect(self.root); self.assertEqual(errors,[]); self.assertTrue(warnings)
@@ -76,4 +76,19 @@ class HomeRepoTests(unittest.TestCase):
             self.assertTrue(all(p in paths for p in SIM_DOCS+WEB_DOCS))
         paths,_=route(self.root,[], 'island')
         self.assertIn('skill/skills/edu-deployment/SKILL.md',paths)
+    def test_data_route(self):
+        paths,_=route(self.root,['data','data'])
+        self.assertEqual(paths.count('skill/skills/edu-data/SKILL.md'),1)
+        self.assertTrue(all(paths.count(p)==1 for p in DATA_DOCS))
+        self.assertFalse(any(p in paths for p in SIM_DOCS))
+    def test_gyro_default_data(self):
+        paths,_=route(self.root,[],'gyro-laser-lab')
+        self.assertTrue(all(p in paths for p in DATA_DOCS+SIM_DOCS))
+        self.assertIn('skill/skills/edu-data/SKILL.md',paths)
+    def test_ui_without_data(self):
+        paths,_=route(self.root,['ui'])
+        self.assertFalse(any(p in paths for p in DATA_DOCS))
+    def test_missing_data_checklist(self):
+        (self.root/'skill/tests/DATA-CHECKLIST.md').unlink()
+        self.assertTrue(any('DATA-CHECKLIST.md' in e for e in inspect(self.root)[0]))
 if __name__=='__main__': unittest.main()

@@ -17,7 +17,7 @@ REQUIRED = ['AGENTS.md','homeRepo/AGENTS.md','homeRepo/README.md','homeRepo/VERS
 REQUIRED += ['homeRepo/workflow/WEB-DELIVERY.md','homeRepo/workflow/COPYRIGHT.md',
 'homeRepo/wiki/REFERENCES.md','homeRepo/wiki/MAKER-LESSONS-2026-12.md',
 'homeRepo/THIRD-PARTY-NOTICES.md','homeRepo/templates/WEB-RELEASE-RECORD.md',
-'homeRepo/templates/SOURCE-RECORD.md','homeRepo/templates/COPYRIGHT-CHECKLIST.md']
+'homeRepo/templates/SOURCE-RECORD.md','homeRepo/templates/COPYRIGHT-CHECKLIST.md','skill/templates/DATA-RECORD-SPEC.md','skill/tests/DATA-CHECKLIST.md','skill/skills/edu-data/references/DATA-WORKFLOW.md','skill/skills/edu-data/references/SOURCES.md','skill/observations/gyro-data-2026-12-19.md']
 
 def inspect(root):
     errors, warnings = [], []
@@ -26,8 +26,8 @@ def inspect(root):
             errors.append('Missing file: '+path)
     try:
         skills = skill_map(root)
-        if set(skills) != {'ui','simulation','physics','gameplay','performance','debug','deployment','gis'} or len(set(skills.values())) != 8:
-            errors.append('Expected eight unique skill routes')
+        if set(skills) != {'ui','simulation','physics','gameplay','performance','debug','deployment','gis','data'} or len(set(skills.values())) != 9:
+            errors.append('Expected nine unique skill routes')
         for name in skills.values():
             path = skill_path(root, name)
             if not root_path(root,path).is_file(): errors.append('Missing skill: '+path)

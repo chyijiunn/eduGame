@@ -8,6 +8,8 @@ from common import registry, skill_map, skill_path, root_path
 WEB_DOCS = ['homeRepo/workflow/WEB-DELIVERY.md','homeRepo/workflow/COPYRIGHT.md',
             'homeRepo/wiki/REFERENCES.md','homeRepo/templates/WEB-RELEASE-RECORD.md',
             'homeRepo/templates/SOURCE-RECORD.md','homeRepo/templates/COPYRIGHT-CHECKLIST.md']
+DATA_DOCS = ['skill/templates/DATA-RECORD-SPEC.md','skill/tests/DATA-CHECKLIST.md',
+             'skill/skills/edu-data/references/DATA-WORKFLOW.md','skill/skills/edu-data/references/SOURCES.md']
 SIM_TASKS = {'simulation', 'physics', 'gis'}
 SIM_DOCS = ['homeRepo/workflow/SIMULATION.md', 'homeRepo/workflow/SIMULATION-ACCEPTANCE.md',
             'homeRepo/wiki/SIMULATION-FOUNDATIONS.md', 'homeRepo/templates/SIMULATION-MODEL-SPEC.md',
@@ -25,6 +27,8 @@ def route(root, tasks, project=None, simulation=False):
             notes.append('Inspect actual project files and version: '+path)
         else: notes.append('Locate actual project before editing: '+project)
         if not tasks: tasks=found['tasks']
+        elif 'data' in found['tasks'] and 'data' not in tasks:
+            notes.append('For changes to records, charts, storage or export, add --task data.')
         simulation = simulation or bool(SIM_TASKS.intersection(found['tasks']))
     if not tasks: raise ValueError('Specify --task or --project')
     simulation = simulation or bool(SIM_TASKS.intersection(tasks))
@@ -35,6 +39,9 @@ def route(root, tasks, project=None, simulation=False):
     for t in dict.fromkeys(tasks):
         if t not in skills: raise ValueError('Unknown task: '+t)
         routes.append(skill_path(root,skills[t]))
+    if 'data' in tasks:
+        routes+=DATA_DOCS
+        notes.append('Data checklist applies; integrate evidence into the existing report.')
     routes+=WEB_DOCS
     routes+=['homeRepo/workflow/DEVELOPMENT.md','homeRepo/workflow/PERMISSIONS.md','homeRepo/workflow/RELEASE.md']
     return routes,notes

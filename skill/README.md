@@ -1,7 +1,8 @@
-# eduGame Skill v0.6.0
+# eduGame Skill v0.7.0
 科學模擬與教育遊戲 AI 開發工具箱。此版專為既有 eduGame 儲存庫的 `skill/` 子目錄設計。無須新建儲存庫、不需要 API 金鑰，也不需更改 GitHub Pages 設定。
 
 ## 教師快速開始
+本 v0.7 ZIP 為增量更新（搭配完整 homeRepo v0.3.1），不是完整 skill 副本。已有 v0.6 的使用者合併新增及修改檔，保留原 LICENSE、NOTICE、核心、範例、其他 Skill 與測試。
 1. 解壓縮，將整個 `skill` 資料夾放進既有 eduGame 儲存庫根目錄（與 index.html、games 同層）。若已有同名資料夾，先備份並檢查衝突，不要盲目覆蓋。
 2. 提交並上傳 skill 資料夾。無須上傳 ZIP 本身，無須修改任何既有網頁或根目錄配置。
 3. 把 GitHub 上 `skill` 的網址交給 AI；一般 ChatGPT 對話不會因上傳而自動載入。
@@ -13,12 +14,15 @@
 本版刻意使用可見的 `skill/skills/`，不是 Codex 預設自動探索的根目錄 `.agents/skills/`。可直接要求代理讀取 `skill/AGENTS.md`；如希望專案自動帶入入口規則，參考 `integration/README.md` 將入口段落合併進根目錄 AGENTS.md。不要覆蓋已有規則。若需要原生 Skill 自動探索，可另外安裝或複製相關 Skill 至 Codex 支援的位置，注意副本需同步。本工具箱的 CI 範本也放在 integration，只有手動放到根目錄 `.github/workflows/` 才會生效。
 
 ## 內容
-- `AGENTS.md`：入口與工作流程；`skills/`：八個專門 Skill。
+- `AGENTS.md`：入口與工作流程；`skills/`：九個專門 Skill。
 - `templates/core.js`：固定步長、Seed、儲存、任務評分、事件紀錄、CSV 等共用函式；`templates/lab.html.in`：可編輯示範原始碼。
 - `examples/friction-lab.html`：完成版單檔示範，自由／挑戰／研究模式，含預測、回放、比較、CSV。
 - `tools/build.py`：內嵌 core.js 生成單檔；`tools/validate.py`：結構與安全基本檢查。
 - `tests/`：Node 單元測試、可選 Playwright 瀏覽器測試、發布檢查表。
 - `knowledge/`：已知風險、模型與經驗；`proposals/`：待確認更新提案；`CHANGELOG.md`：本次整合各里程碑。
+
+## v0.7：資料紀錄與匯出
+新增 [edu-data](skills/edu-data/SKILL.md)，以 Gyro v0.75 的紀錄、時基、比較、多曲線、CSV/JSON、PDF、SVG 及錯誤回復經驗作為工程背景；詳見 [資料契約](templates/DATA-RECORD-SPEC.md)、[資料驗收](tests/DATA-CHECKLIST.md)、[來源](skills/edu-data/references/SOURCES.md)、[觀察紀錄](observations/gyro-data-2026-12-19.md)。此更新不更改核心程式或任何既有網頁；合併更新包而非刪除/取代整個 skill 資料夾。
 
 ## v0.6：真實地圖與城市模擬
 新增 `edu-gis` 並擴充 UI、物理、效能、除錯、模擬及部署規範。PBFScape 的問題與需求見 `observations/pbfscape-2026-12-07.md`；未驗證方案見 `proposals/pbfscape-next-validation.md`；地圖驗收見 `tests/GIS-CHECKLIST.md`，技術與授權來源見 `knowledge/gis-sources.md`。僅從 maker 範圍整理，並未修改 PBFScape 網頁。

@@ -18,3 +18,9 @@
 - 使用 GitHub 實際取得的 Skill 入口、README 和八個 Skill 文件，於獨立暫存安裝目錄執行 check.py：0 errors、36 WARN（12 個專案各自未核實路徑、來源版本及部署版本）。實際專案未包含在測試目錄；未宣稱全 repo 安裝。奇蝦 UI 路由實際列出 SIM/WEB/COPY 文件，無缺失。
 - ZIP 不含 Skill；獨立檢查會提示既有 Skill 十個檔案不存在，屬預期。純本機相對 Markdown 連結 47 個全有對應檔。
 - 五個案例的既有規格/報告只閱讀，未執行其實際應用、真機及數值測試。未執行 Codex/Claude 真實載入、GitHub 推送或部署，也未對整站和所有權利來源做法律清權。
+
+# v0.3.1 / Skill v0.7.0 結構與回歸驗證（2026-12-19）
+- HomeRepo 單元測試 24/24 通過；原 20 項保留，新增 data 路由、Gyro 預設、非資料 UI 不載入 data、缺資料清單檢查。
+- 暫存安裝：使用本更新包及 GitHub 實讀的其他必需 Skill 檔案。skill/tools/validate.py 通過九個 Skill header、必需文件、示例 HTML、ID 與離線資源檢查；原 core.test.cjs 8/8 通過。HomeRepo check.py 0 errors、36 既有路徑/版本/部署警告；Gyro data 路由無 MISSING。此非已推送或全站測試。
+- Gyro v0.75 既有 TEST-REGRESSION、TEST-WORKSHEET、TEST-EXPORT 三組重跑成功；合成與 mock 測試範圍詳見 skill/observations/gyro-data-2026-12-19.md。Canvas 專項依原報告（本次未重跑），實機和實體獨立驗效仍未測。
+- 本包不改公開網頁、舊核心 JS、第三方權利或既有資料，未實際載入 Agent 或部署。
