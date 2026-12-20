@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Film Develop Simulator</title>
+<style>
+:root{color-scheme:dark;--bg:#101416;--fg:#eeeef0;--muted:#a4adae;--accent:#e6c67e;--panel:#191f22;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg)}button,select,input{font:inherit}button,select{border:0;background:transparent;color:inherit;cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:active{transform:scale(.95)}button:disabled{opacity:.35;cursor:default}button.icon{position:relative;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:var(--muted);flex:none}button.icon:hover{color:var(--accent);background:#ffffff07}button.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.small{font-size:11px;color:var(--muted)}.hidden{display:none!important}
+#app{height:100%;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;position:relative;overflow:hidden;background:radial-gradient(ellipse at 42% 51%,#283033 0%,#161c1f 63%,#101416 100%)}
+#stage{position:relative;min-width:0;min-height:0;overflow:hidden;isolation:isolate}
+#world,#detailWorld{width:100%;height:100%;touch-action:none;outline:none;display:block;cursor:grab}#world{position:absolute;inset:0}canvas.dragging{cursor:grabbing}
+#preview{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:8px;width:172px;z-index:2;pointer-events:none}
+#themeSelect{pointer-events:auto;min-width:0;background:#111719b8;border-radius:9px;position:relative;box-shadow:0 2px 10px #0002}
+#chapter{height:44px;width:100%;font-size:13px;font-weight:600;padding:0 24px 0 10px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23aab1b4' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 7px center}
+select option{background:#22282b;color:#fff}.previewBox{background:#111719b8;border-radius:9px;padding:6px;box-shadow:0 5px 16px #0002}.previewBox canvas{width:100%;height:auto;display:block;border-radius:4px;aspect-ratio:1.46}.previewLabel{font-size:11px;color:#dce1e1;margin:1px 2px 4px;display:flex;justify-content:space-between;line-height:1.25}.previewLabel b{font-weight:550}.previewLabel .small{font-size:9px;color:#a9b1ab}
+footer{z-index:4;padding:3px max(8px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:#111719eb;display:flex;align-items:center;gap:4px;min-width:0}
+#timeline{display:flex;align-items:center;gap:1px;overflow:auto;scrollbar-width:none;min-height:44px;min-width:0;flex:1}#timeline::-webkit-scrollbar{display:none}#timeline button{flex:1 0 auto;min-width:46px;position:relative;font-size:12px;color:#8d989b;height:44px;padding:15px 8px 3px;white-space:nowrap}#timeline button:before{content:"";position:absolute;top:8px;left:50%;width:7px;height:7px;background:#536064;border-radius:50%;transform:translateX(-50%);z-index:2}#timeline button:not(:last-child):after{content:"";position:absolute;top:11px;width:100%;height:1px;left:50%;background:#394549}#timeline button.current{color:#ffe2a0;font-weight:650}#timeline button.current:before{background:#e6c67e;box-shadow:0 0 0 4px #d7b86425}#timeline button.done{color:#d4dada}#timeline button.done:before,#timeline button.done:after{background:#927b4b}#timeline button.current .stageFill{position:absolute;bottom:2px;left:8px;height:2px;max-width:calc(100% - 16px);background:#d6b976;border-radius:2px;pointer-events:none}
+#transport{display:flex;align-items:center;flex:none;gap:1px}input[type=range]{width:100%;accent-color:var(--accent);margin:0;min-width:0;cursor:pointer}
+#overlay{position:absolute;inset:0;background:#0006;z-index:12;opacity:0;pointer-events:none;transition:opacity .16s}#overlay.open{opacity:1;pointer-events:auto}
+#settings{position:absolute;top:0;right:0;height:100%;width:min(280px,84vw);box-shadow:-10px 0 30px #0006;background:#1a2125f5;backdrop-filter:blur(16px);z-index:13;transform:translateX(101%);transition:transform .2s;display:flex;flex-direction:column;padding:12px 15px;overflow:auto;visibility:hidden}#settings.open{transform:translateX(0);visibility:visible}
+.drawerHead{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px;font-weight:700}.drawer-section{margin-top:14px;color:#9da8ab;font-size:11px;letter-spacing:.04em}.drawer-row{display:flex;align-items:center;gap:6px;margin:4px 0;min-height:44px}.drawer-row select{background:#252e33;padding:10px 5px;border-radius:7px;margin-left:auto;max-width:65%;font-size:12px}.drawer-row span{font-size:12px}.drawer-action{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;text-align:left;font-size:13px;padding:0 3px;color:#e6c67e}.drawer-action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}.setting{margin:12px 0 8px;display:grid;gap:6px}.setting label{font-size:12px;color:#d5dadb;display:flex;align-items:center;justify-content:space-between;gap:10px}.setting label b{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600}.setting input[type=range]{height:28px}.textbtn{min-height:44px;color:#e4c781;padding:0 5px;font-size:13px}
+#structureModal,#info{position:absolute;z-index:14;top:50%;left:50%;transform:translate(-50%,-50%);background:#20282dfc;border-radius:13px;box-shadow:0 16px 50px #0008;display:none}
+#structureModal.open{display:grid}#structureModal{width:min(820px,94vw);height:min(650px,88dvh);grid-template-rows:auto auto minmax(95px,1fr) auto auto;overflow:hidden}
+.modalHeader{display:flex;align-items:center;justify-content:space-between;padding:5px 12px 0;gap:8px;min-height:46px}.modalHeader h2{font-size:15px;margin:0;font-weight:650}
+#detailTabs{display:flex;align-items:center;justify-content:center;gap:10px;padding:0 8px}#detailTabs button{position:relative;min-height:44px;min-width:75px;padding:0 7px;font-size:13px;color:#aeb8bb}#detailTabs button.active{color:#f1d693;font-weight:650}#detailTabs button.active:after{content:"";position:absolute;left:23%;right:23%;height:2px;background:#e6c67e;bottom:3px;border-radius:8px}
+#detailStage{min-height:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#29353a,#171e21);margin:0 8px;border-radius:8px}#detailWorld{position:absolute;inset:0}
+#detailControls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 14px;padding:2px 12px}#detailControls label{font-size:11px;color:#b9c4c4;margin-right:3px}#detailControls select{height:44px;padding:4px 5px;color:#e2e7e7;font-size:12px;max-width:130px}
+#detailReadout{padding:3px 12px 10px;font-size:12px;color:#d5dcdd;line-height:1.45;overflow:auto;max-height:150px}#detailReadout .note{font-size:11px;color:#b1b9b8;margin-top:5px}#detailReadout strong{color:#f2d58d}#detailReadout .meter{height:4px;width:min(200px,100%);background:#293338;border-radius:3px;display:flex;overflow:hidden;margin-top:5px}#detailReadout .meter i{height:100%;display:block}#detailLegend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#c5cbce;margin-top:4px}
+.swatch{width:8px;height:8px;display:inline-block;border-radius:2px;margin-right:4px;vertical-align:0}.hal{background:#e0c17e}.ag{background:#79828a}.removed{background:#80c4d9}.latent{background:#f7e89a}.dye{background:linear-gradient(90deg,#e4b52b,#d94c94,#42c9d6)}
+#info{max-height:86%;width:min(620px,92%);overflow:auto;padding:16px 20px;font-size:13px;line-height:1.7}#info.open{display:block}#info h2{margin:0 0 10px;font-size:20px}#info h3{font-size:14px;color:#e6c67e;margin:12px 0 5px}#info p{margin:4px 0 10px;color:#d0d8d8}#info a{color:#eacb89}#info ul{padding-left:20px;color:#d0d8d8}
+#toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#20282def;color:#eee;border-radius:12px;padding:8px 13px;font-size:12px;z-index:7;opacity:0;pointer-events:none;transition:opacity .15s;text-align:center}#toast.show{opacity:1}
+@media(min-width:1000px){#preview{width:188px;right:14px}}
+@media(max-width:650px){#preview{width:min(31vw,125px);right:5px;top:max(4px,env(safe-area-inset-top));gap:5px}#chapter{font-size:11px;padding-left:5px;padding-right:17px;background-position:right 2px center}.previewBox{padding:4px}.previewLabel{font-size:10px;margin-bottom:2px}.previewLabel .small{font-size:8px}footer{padding-left:3px;padding-right:3px;gap:0}#timeline button{font-size:11px;min-width:46px;padding-left:6px;padding-right:6px}#transport{gap:0}#transport .icon{width:44px;height:44px}#detailTabs{gap:3px}#detailTabs button{min-width:66px}#detailControls{gap:2px 4px;padding:0 9px}#detailControls select{max-width:110px}#detailReadout{padding:3px 9px 8px;font-size:11px}}
+@media(max-height:500px){#preview{width:120px;gap:3px;top:3px}#chapter{height:44px;font-size:11px;padding-left:5px}.previewBox{padding:3px}.previewBox canvas{aspect-ratio:1.7}.previewLabel{font-size:9px;margin-bottom:2px}#structureModal{height:94dvh;grid-template-rows:auto auto minmax(65px,1fr) auto auto}#detailReadout{max-height:92px}}
+</style></head><body>
+<div id="app">
+<main id="stage">
+<canvas id="world" tabindex="0" aria-label="3D 攝影舞台：拖曳旋轉，滾輪縮放，右鍵平移"></canvas>
+<aside id="preview">
+<div id="themeSelect"><select id="chapter" aria-label="主題"></select></div>
+<div class="previewBox"><div class="previewLabel"><b>object</b></div><canvas id="sourceImage" width="360" height="246" aria-label="被攝物"></canvas></div>
+<div class="previewBox"><div class="previewLabel"><b>film</b><span class="small" title="教育近似；非實測厚度">示意</span></div><canvas id="resultImage" width="360" height="246" aria-label="成像"></canvas></div>
+</aside>
+</main>
+<footer><div id="timeline" role="group" aria-label="處理階段"></div>
+<div id="transport">
+<button class="icon" id="prev" title="上一階段" aria-label="上一階段"></button>
+<button class="icon" id="play" title="播放" aria-label="播放"></button>
+<button class="icon" id="next" title="下一階段" aria-label="下一階段"></button>
+<button class="icon" id="more" title="更多" aria-label="更多" aria-expanded="false"></button>
+</div></footer>
+<div id="toast" role="status"></div><div id="overlay"></div>
+<aside id="settings" aria-label="更多" aria-hidden="true">
+<div class="drawerHead">更多<button class="icon" id="infoButton" aria-label="模型說明" title="模型說明"></button></div>
+<button class="drawer-action" id="structureButton">Film 層結構說明 <span aria-hidden="true">›</span></button>
+<div class="drawer-row" id="paperMethodRow"><span>負像相紙轉正方式</span><select id="paperMethod" aria-label="負像相紙轉正方式"><option value="reversal">漂白反轉</option><option value="afghan">二張相紙翻拍</option></select></div>
+<div class="drawer-section">階段</div>
+<p id="stepDescription" style="font-size:12px;color:#d7dada;line-height:1.4;margin:6px 0"></p>
+<div class="setting"><label for="progress">目前步驟進度</label><input id="progress" type="range" aria-label="目前階段進度" min="0" max="1" step="0.001" value="0"></div>
+<div class="drawer-section">反應條件</div><div id="params"></div>
+<div class="drawer-section">觀察</div>
+<div class="drawer-row"><span>畫質</span><select id="quality" aria-label="畫質"><option value="auto">自動</option><option value="low">省電</option><option value="high">高</option></select></div>
+<div class="drawer-row"><span>film 預覽方向</span><select id="orientation" aria-label="成像方向"><option value="upright">正向觀察</option><option value="camera">像面倒像</option></select></div>
+<div class="drawer-row"><button class="textbtn" id="fit">重設視角</button><button class="textbtn" id="full">全螢幕</button></div>
+<button class="textbtn" id="defaults">恢復預設參數</button>
+</aside>
+<section id="structureModal" role="dialog" aria-modal="true" aria-label="Film 層結構說明" aria-hidden="true">
+<div class="modalHeader"><h2>Film 層結構說明</h2><button class="icon" id="closeStructure" title="關閉" aria-label="關閉結構說明"></button></div>
+<div id="detailTabs" role="tablist" aria-label="結構觀察">
+<button data-detail="coating" role="tab" aria-selected="true">乳劑剖面</button><button data-detail="grains" role="tab" aria-selected="false">晶粒</button><button data-detail="atom" role="tab" aria-selected="false">離子晶格</button>
+</div>
+<div id="detailStage"><canvas id="detailWorld" tabindex="0" aria-label="3D 結構觀察：旋轉、縮放、平移"></canvas></div>
+<div id="detailControls"><div><label for="sampleSelect">取樣</label><select id="sampleSelect" aria-label="取樣區"></select></div><div id="channelRow"><label for="channel">感光層</label><select id="channel" aria-label="彩色乳劑層"><option value="0">藍／黃</option><option value="1">綠／洋紅</option><option value="2">紅／青</option></select></div><button class="textbtn" id="detailFit">重設視角</button></div>
+<div id="detailReadout"><div id="detailDescription"></div><div id="sampleName" class="small"></div><div id="sampleValues"></div><div class="meter" aria-hidden="true"><i id="mHal" style="background:#e0c17e"></i><i id="mAg" style="background:#79828a"></i><i id="mRem" style="background:#80c4d9"></i></div>
+<div id="detailLegend"><span><i class="swatch hal"></i>鹵化銀</span><span><i class="swatch ag"></i>金屬銀</span><span><i class="swatch removed"></i>移除銀</span><span id="latentLegend"><i class="swatch latent"></i>潛影</span><span id="dyeLegend" class="hidden"><i class="swatch dye"></i>染料</span></div>
+<div class="note" id="detailNote"></div></div>
+</section>
+<section id="info" role="dialog" aria-modal="true" aria-label="模型說明">
+<h2>Film Develop Simulator <span class="small">v0.2</span></h2>
+<p>比較鹵化銀、光化學、顯影、漂白、定影及成像。四主題可任意切換；點時間軸選擇步驟。單指旋轉、雙指縮放與平移；滑鼠拖曳、右鍵平移、滾輪縮放。點選「… → Film 層結構說明」觀察乳劑、晶粒、晶格和銀量；設定內可拖曳目前步驟進度。</p>
+<h3>模型界線</h3><p>所有銀量為初始各感光層銀量的比例。堆疊代表等效銀量，而非實際乳劑厚度；晶粒及晶格為放大示意，不是分子動力學。成像以簡化光譜及反射／透射曲線計算。時間為展示時間、非沖洗時間。品牌晶粒形態及多層剖面依公開原理近似，不代表其專有配方、真實層厚或定量性能。Direct Positive 只模擬反向曝光－濃度特性，不聲稱廠商的原子機制。一般負片正像為數位預覽；阿富汗模式為兩張紙，黑白反轉為同張材料兩次顯影。鹵化銀沉澱、增感與塗布的介紹為概念示意。</p>
+<h3>材料與反應參考</h3><ul><li><a href="https://www.ilfordphoto.com/reversal-processing/" target="_blank" rel="noopener">ILFORD 黑白反轉沖洗</a></li><li><a href="https://www.ilfordphoto.com/harman-direct-positive-paper-sheets" target="_blank" rel="noopener">ILFORD Direct Positive FB</a></li><li><a href="https://www.ilfordphoto.com/hp5-vs-delta-professional-400/" target="_blank" rel="noopener">HP5 / DELTA 晶粒</a></li><li><a href="https://www.ilfordphoto.com/wp/wp-content/uploads/2017/03/Contrast-control-for-Ilford-Multigrade.pdf" target="_blank" rel="noopener">MULTIGRADE 反差控制</a></li><li><a href="https://www.kodak.com/content/products-brochures/Film/Motion-Picture-Color-Theory-Workbook.pdf" target="_blank" rel="noopener">Kodak 彩色底片原理</a></li><li><a href="https://www.afghanboxcamera.com/abcp_about_bcp.htm" target="_blank" rel="noopener">Afghan Box Camera Project</a></li><li><a href="https://doi.org/10.1093/oso/9780195072402.003.0003" target="_blank" rel="noopener">Photographic Sensitivity（1995）</a></li></ul>
+<p>本頁不提供配藥指南。點擊外側或 Escape 關閉。</p>
+</section>
+</div><script>const FilmModel=(()=>{
+'use strict';
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(+x)?+x:a));
+const materials={
+ hp5:{name:"黑白感光底片",kind:"film",grain:"classic",weights:[.26,.55,.19],label:"傳統晶粒・全色感光"},
+ trix:{name:"TRI-X",kind:"film",grain:"classic",weights:[.28,.53,.19],label:"傳統晶粒・全色感光"},
+ tmax:{name:"T-MAX",kind:"film",grain:"tabular",weights:[.28,.54,.18],label:"扁平 T-Grain・全色感光"},
+ delta:{name:"DELTA",kind:"film",grain:"core",weights:[.27,.55,.18],label:"Core-Shell 晶粒・構造示意"},
+ color:{name:"C-41 彩色負片",kind:"color",grain:"tabular",label:"感藍／感綠／感紅"},
+ rc:{name:"一般 RC 負像相紙",kind:"rc",grain:"classic",weights:[.004,.52,.476],label:"樹脂塗層紙基・混合乳劑"},
+ fb:{name:"一般 FB 相紙",kind:"fb",grain:"classic",weights:[.005,.50,.495],label:"纖維紙基・黑白乳劑"},
+ direct:{name:"ILFORD Direct Positive FB",kind:"direct",grain:"classic",weights:[.003,.55,.447],label:"反向感光曲線・微觀機制未公開"}
+};
+const steps={
+ structure:["結構","感光晶粒分散於明膠乳劑。",2.2],
+ precipitate:["結晶","銀離子與鹵離子形成難溶鹵化銀。",5],
+ sensitise:["增感","化學與光譜增感改變感光效率。",4],
+ coat:["塗布","乳劑塗於片基或紙基。",4],
+ expose:["曝光","光子激發電子，形成少量潛影銀原子。",5],
+ positiveExpose:["曝光","直接正像相紙受光越多，越難形成深色銀影像。",5],
+ dev:["顯影","具有可顯影潛影的鹵化銀還原成金屬銀。",5],
+ directDev:["顯影","正像乳劑的有效可顯影比例隨曝光增加而降低。",5],
+ colorDev:["彩顯","銀影像形成；氧化顯影劑與成色劑形成 CMY 染料。",5],
+ stop:["停顯／水洗","停止第一次顯影並移除顯影液。",2.8],
+ bleach:["漂白","氧化並移除第一次顯影的金屬銀，保留鹵化銀。",5],
+ colorBleach:["漂白","金屬銀氧化成可定影銀鹽；染料仍留存。",5],
+ clear:["清除／水洗","移除漂白反應殘餘物，保留鹵化銀。",3],
+ reexpose:["再曝光","均勻照光，讓剩餘鹵化銀具有可顯影性。",4],
+ dev2:["D2 顯影","剩餘可顯影鹵化銀還原，形成互補銀影像。",5],
+ fix:["定影","未顯影或漂白形成的銀鹽經錯合溶出。",5],
+ wash:["水洗","洗去殘餘藥液，保留影像。",3],
+ rephoto:["翻拍紙負片","將首張紙負片置於鏡頭前，換一張新相紙。",3.5],
+ expose2:["第二次曝光","紙負片的反射光曝光新相紙。",5],
+ paperDev:["第二次顯影","第二張相紙的金屬銀形成正像。",5],
+ paperFix:["第二次定影","移除第二張相紙剩餘鹵化銀。",5],
+ paperWash:["第二次水洗","完成第二張紙正像。",3],
+ scan:["正像預覽","由負像光學密度近似數位反轉成正像；非化學沖洗。",3]
+};
+const chapters={
+ bw:{name:"黑白負片",materials:["hp5"],steps:["structure","expose","dev","stop","fix","wash","scan"]},
+ color:{name:"彩色負片",materials:["color"],steps:["structure","expose","colorDev","colorBleach","fix","wash","scan"]},
+ afghan:{name:"阿富汗箱式相機",materials:["rc"],steps:["structure","expose","dev","stop","fix","wash","rephoto","expose2","paperDev","paperFix","paperWash"]},
+ direct:{name:"ILFORD 正相紙",materials:["direct"],steps:["structure","positiveExpose","directDev","stop","fix","wash"]},
+ reversal:{name:"負相紙轉正",materials:["rc"],steps:["structure","expose","dev","stop","bleach","clear","reexpose","dev2","fix","wash"]},
+ lab:{name:"乳劑結構實驗室",materials:Object.keys(materials),steps:["structure","precipitate","sensitise","coat"]}
+};
+const subjects=[
+ {name:"太陽",rgb:[1,.89,.08],geometry:"sun"},
+ {name:"人物頭部",rgb:[.98,.43,.06],geometry:"sphere"},
+ {name:"人物身體",rgb:[.87,.045,.035],geometry:"box"},
+ ...[.95,.72,.48,.23,.045].map((v,i)=>({name:"灰階 "+(i+1),rgb:[v,v,v],geometry:"patch"}))
+];
+const defaults=()=>({ev:0,d1:1,d2:1,bleach:1,fix:1,reexp:1,preflash:0});
+const reflect=a=>.045+.955*Math.exp(-4.5*clamp(a));
+const trans=a=>Math.exp(-3.5*clamp(a));
+const regular=e=>1-Math.exp(-3*Math.pow(Math.max(0,e),.85));
+const inverse=e=>Math.exp(-3*Math.pow(Math.max(0,e),.85));
+function exposure(m,rgb,l,p){
+ let signal=m.kind==="color"?rgb[2-l]:rgb.reduce((sum,v,i)=>sum+v*m.weights[i],0);
+ return Math.max(0,signal*Math.pow(2,p.ev));
+}
+function blank(){return {h:1,a:0,r:0,dye:0,latent:0,eligible:0,dev1:0,dev2:0,bleachR:0,fixR:0,rehal:0,energy:0};}
+function compute(chapter,material,params={},index=0,progress=0){
+ const ch=chapters[chapter]||chapters.bw;chapter=chapters[chapter]?chapter:"bw";
+ const mat=materials[ch.materials.includes(material)?material:ch.materials[0]];
+ let p=defaults();for(const key of Object.keys(p)){if(Number.isFinite(+params[key]))p[key]=clamp(+params[key],key==="ev"?-3:0,key==="ev"?3:key==="preflash"?.35:1);}
+ index=Math.floor(clamp(index,0,ch.steps.length-1));progress=clamp(progress);
+ const u=key=>{let k=ch.steps.indexOf(key);return k<0||k>index?0:k===index?progress:1;};
+ const active=ch.steps[index], second=chapter==="afghan"&&index>=ch.steps.indexOf("rephoto");
+ const regions=subjects.map((s,i)=>{
+  function layer(rgb,l,isSecond=false){
+   let x=blank(),e=exposure(mat,rgb,l,p);x.energy=e;
+   if(chapter==="lab")return x;
+   const exp=isSecond?u("expose2"):chapter==="direct"?u("positiveExpose"):u("expose");
+   const d= isSecond?u("paperDev")*p.d2 : chapter==="color"?u("colorDev")*p.d1:chapter==="direct"?u("directDev")*p.d1:u("dev")*p.d1;
+   let target=chapter==="direct"?inverse(e*exp+p.preflash):regular(e*exp);
+   x.eligible=target;
+   x.dev1=target*d;x.a=x.dev1;x.h=1-x.dev1;
+   x.latent=Math.max(0,target-x.dev1);
+   if(chapter==="color"){
+    x.dye=x.dev1;
+    x.rehal=x.dev1*p.bleach*u("colorBleach");x.a-=x.rehal;x.h+=x.rehal;
+   }
+   if(chapter==="reversal"){
+    x.bleachR=x.dev1*p.bleach*u("bleach");x.a-=x.bleachR;x.r+=x.bleachR;
+    x.dev2=(1-x.dev1)*p.reexp*u("reexpose")*p.d2*u("dev2");
+    x.h-=x.dev2;x.a+=x.dev2;
+    if(u("reexpose")>0)x.latent=Math.max(0,(1-x.dev1)*p.reexp*u("reexpose")-x.dev2);
+   }
+   x.fixR=x.h*p.fix*(isSecond?u("paperFix"):u("fix"));x.h-=x.fixR;x.r+=x.fixR;
+   if((isSecond?u("paperFix"):u("fix"))>0)x.latent=Math.min(x.latent,x.h);
+   return x;
+  }
+  const first=Array.from({length:mat.kind==="color"?3:1},(_,l)=>layer(s.rgb,l));
+  let current=first,firstRGB=preview(first,mat,false);
+  if(second){
+   const ref=reflect(first[0].a);current=[layer([ref,ref,ref],0,true)];
+  }
+  const normal=preview(current,mat,false),positive=preview(current,mat,true);
+  const rgb=active==="scan"?normal.map((v,i)=>v+(positive[i]-v)*progress):normal;
+  return {i,subject:s,layers:current,first,firstRGB,rgb};
+ });
+ return {chapter,material:mat,params:p,index,progress,active,second,regions,steps:ch.steps};
+}
+function preview(layers,mat,scan){
+ if(mat.kind==="color"){
+  const mask=[.95,.61,.33], silver=layers.reduce((s,l)=>s+l.a,0)/3;
+  // layer order: blue, green, red; subtractive dye absorbs corresponding light channel.
+  const t=mask.map((v,i)=>v*Math.exp(-2.5*layers[2-i].dye-3.3*silver));
+  return scan?t.map((v,i)=>clamp(Math.log(mask[i]/Math.max(v,.0001))/2.5)):t;
+ }
+ const a=layers[0].a,v=mat.kind==="film"?trans(a):reflect(a);
+ if(scan){const s=1-v;return [s,s,s];}
+ return mat.kind==="direct"&&a<.00001&&layers[0].h>.01?[v,v*.91,v*.93]:[v,v,v];
+}
+function colorCSS(rgb){return "rgb("+rgb.map(v=>Math.round(clamp(v)*255)).join(",")+")";}
+function classify(layer,t,chapter){
+ // coherent regions of the mass coordinate: D1 group, D2 group, remaining AgX.
+ if(t<layer.dev1){
+   if(chapter==="reversal"&&t<layer.bleachR)return "bleach";
+   if(chapter==="color"&&t<layer.rehal){
+    const fr=(1-layer.dev1+layer.rehal)>0?layer.fixR/(1-layer.dev1+layer.rehal):0;
+    return t<layer.rehal*fr?"fix":"hal";
+   }
+   return "ag";
+ }
+ if(t<layer.dev1+layer.dev2)return "ag";
+ const rest=1-layer.dev1-layer.dev2;
+ const f=chapter==="color"?layer.fixR*(rest/(rest+layer.rehal||1)):layer.fixR;
+ if(t>=1-f)return "fix";
+ return t<layer.dev1+layer.dev2+Math.min(rest-f,layer.latent)?"latent":"hal";
+}
+return {clamp,materials,chapters,steps,subjects,defaults,compute,reflect,trans,preview,colorCSS,classify,regular,inverse};
+})();
+if(typeof module!=="undefined"&&module.exports)module.exports=FilmModel;
+</script><script>(()=>{
+"use strict";
+const M=FilmModel,$=id=>document.getElementById(id),q=s=>[...document.querySelectorAll(s)];
+const icons={
+ prev:'<path d="M6 5v14M19 5 8 12l11 7V5Z"/>',next:'<path d="M18 5v14M5 5l11 7-11 7V5Z"/>',
+ play:'<path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+ more:'<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01" stroke-width="2.5"/>',
+ close:'<path d="m6 6 12 12M18 6 6 18"/>'
+};
+function icon(el,n){el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[n]+'</svg>';}
+for(const n of ["prev","play","next","more"])icon($(n),n);icon($("infoButton"),"info");icon($("closeStructure"),"close");
+const S={topic:"bw",chapter:"bw",material:"hp5",stage:0,progress:0,playing:false,detailView:"coating",sample:0,channel:0,params:M.defaults(),quality:"auto",orientation:"upright",paperMethod:"reversal"};
+const mainCamera={yaw:-.58,pitch:.35,zoom:1,panX:0,panY:0},detailCamera={yaw:.56,pitch:.46,zoom:1,panX:0,panY:0};
+let camera=mainCamera,state=M.compute(S.chapter,S.material,S.params,S.stage,S.progress),dirty=true,detailDirty=true;
+const C=$("world"),DC=$("detailWorld");let ctx=C.getContext("2d",{alpha:true}),W=0,H=0,DPR=1,unit=1,cx=0,cy=0,faces=[],annotations=[],hitAreas=[],frame=0,last=0,toastTimer=0;
+let mainLayout={cx:0,cy:0},detailLayout={cx:0,cy:0},lastMainHits=[],filmSide=0,filmFaceCount=0,mainFaceCount=0,detailFaceCount=0;
+const cHal="#ceb477",cAg="#474f55",cRemoved="#87cee4",cLat="#ddce89",CMY=["#d5ad36","#c65b97","#4eacbe"];
+const option=(value,text)=>{const o=document.createElement("option");o.value=value;o.textContent=text;return o;};
+const topicNames={bw:"黑白",color:"彩色負片",reversal:"負相紙轉正",direct:"ILFORD 正相紙"};
+Object.keys(topicNames).forEach(k=>$("chapter").append(option(k,topicNames[k])));
+M.subjects.forEach((s,i)=>$("sampleSelect").append(option(i,s.name)));
+const settingDefs=[
+ ["ev","曝光量","-3","3",".1",v=>(v>0?"+":"")+v.toFixed(1)+" EV",c=>c!=="lab"],
+ ["d1","首次顯影完成度","0","1",".01",v=>Math.round(v*100)+"%",c=>c!=="lab"],
+ ["bleach","漂白完成度","0","1",".01",v=>Math.round(v*100)+"%",c=>c==="reversal"||c==="color"],
+ ["reexp","再曝光完成度","0","1",".01",v=>Math.round(v*100)+"%",c=>c==="reversal"],
+ ["d2","第二次顯影完成度","0","1",".01",v=>Math.round(v*100)+"%",c=>c==="reversal"||c==="afghan"],
+ ["fix","定影完成度","0","1",".01",v=>Math.round(v*100)+"%",c=>c!=="lab"],
+ ["preflash","預閃光（相對量）","0",".35",".01",v=>v.toFixed(2),c=>c==="direct"]
+];
+function populateParams(){
+ $("params").replaceChildren();
+ for(const [key,label,min,max,step,format,show] of settingDefs){
+  if(!show(S.chapter))continue;
+  const wrap=document.createElement("div");wrap.className="setting";
+  const l=document.createElement("label");l.htmlFor="p_"+key;l.textContent=label;
+  const val=document.createElement("b");val.textContent=format(S.params[key]);l.append(val);
+  const range=document.createElement("input");Object.assign(range,{type:"range",id:"p_"+key,min,max,step,value:S.params[key]});range.setAttribute("aria-label",label);
+  range.oninput=()=>{S.params[key]=+range.value;val.textContent=format(S.params[key]);update();};wrap.append(l,range);$("params").append(wrap);
+ }
+ $("channelRow").classList.toggle("hidden",S.chapter!=="color");
+ $("paperMethodRow").classList.toggle("hidden",S.topic!=="reversal");
+ $("paperMethod").value=S.paperMethod;
+}
+function populateTimeline(){
+ $("timeline").replaceChildren();
+ for(const [i,k] of M.chapters[S.chapter].steps.entries()){
+  const b=document.createElement("button");b.textContent=M.steps[k][0];b.title=M.steps[k][1];b.dataset.stage=i;
+  const fill=document.createElement("i");fill.className="stageFill";fill.style.width="0";b.append(fill);b._fill=fill;
+  b.onclick=()=>{S.playing=false;S.stage=i;S.progress=0;update(true);};$("timeline").append(b);
+ }
+}
+function selectChapter(k,keep=false){
+ if(k==="afghan"){S.paperMethod="afghan";k="reversal";}
+ if(!topicNames[k])k="bw";
+ S.topic=k;S.chapter=k==="reversal"?S.paperMethod:k;S.material=M.chapters[S.chapter].materials[0];
+ S.stage=0;S.progress=0;S.playing=false;S.params=M.defaults();S.sample=0;S.channel=0;S.detailView="coating";$("chapter").value=k;$("sampleSelect").value="0";$("channel").value="0";
+ populateParams();populateTimeline();if(!keep)resetCamera(mainCamera);resetCamera(detailCamera);update(true);
+}
+$("chapter").onchange=e=>selectChapter(e.target.value);
+$("paperMethod").onchange=e=>{S.paperMethod=e.target.value==="afghan"?"afghan":"reversal";selectChapter("reversal",true);};
+$("sampleSelect").onchange=e=>{S.sample=+e.target.value;update();};$("channel").onchange=e=>{S.channel=+e.target.value;update();};
+function resetCamera(cam){Object.assign(cam,{yaw:cam===mainCamera?-.58:.56,pitch:cam===mainCamera?.35:.46,zoom:1,panX:0,panY:0});dirty=true;detailDirty=true;}
+function setDetail(view){if(!["coating","grains","atom"].includes(view))return;S.detailView=view;resetCamera(detailCamera);update();}
+q("[data-detail]").forEach(el=>el.onclick=()=>setDetail(el.dataset.detail));
+$("fit").onclick=()=>{resetCamera(mainCamera);toast("已重設視角");};
+$("detailFit").onclick=()=>resetCamera(detailCamera);
+$("full").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast("此瀏覽器不支援網頁全螢幕");}catch(e){toast("無法進入全螢幕");}};
+$("progress").oninput=e=>{S.progress=+e.target.value;S.playing=false;update();};
+$("play").onclick=()=>{if(!S.playing&&S.stage===M.chapters[S.chapter].steps.length-1&&S.progress>=1){S.stage=0;S.progress=0;}S.playing=!S.playing;last=0;update(true);};
+$("next").onclick=()=>{S.playing=false;if(S.stage===M.chapters[S.chapter].steps.length-1){S.progress=1;}else{S.stage++;S.progress=0;}update(true);};
+$("prev").onclick=()=>{S.playing=false;S.stage=Math.max(0,S.stage-1);S.progress=0;update(true);};
+$("defaults").onclick=()=>{S.params=M.defaults();populateParams();update();toast("已恢復預設參數");};
+$("quality").onchange=e=>{S.quality=e.target.value;dirty=true;detailDirty=true;};$("orientation").onchange=e=>{S.orientation=e.target.value;update();};
+let focusReturn=null,modalReturn=null;
+function openDrawer(){focusReturn=document.activeElement;$("settings").classList.add("open");$("settings").setAttribute("aria-hidden","false");$("overlay").classList.add("open");$("more").setAttribute("aria-expanded","true");$("structureButton").focus({preventScroll:true});}
+function closeStructure(){if(!$("structureModal").classList.contains("open"))return;$("structureModal").classList.remove("open");$("structureModal").setAttribute("aria-hidden","true");if(modalReturn instanceof HTMLElement)modalReturn.focus({preventScroll:true});}
+function closeDrawer(){closeStructure();$("info").classList.remove("open");$("settings").classList.remove("open");$("settings").setAttribute("aria-hidden","true");$("overlay").classList.remove("open");$("more").setAttribute("aria-expanded","false");if(focusReturn instanceof HTMLElement)focusReturn.focus({preventScroll:true});}
+$("more").onclick=()=>{$("settings").classList.contains("open")?closeDrawer():openDrawer();};
+$("overlay").onclick=closeDrawer;
+$("structureButton").onclick=()=>{modalReturn=document.activeElement;$("info").classList.remove("open");$("structureModal").classList.add("open");$("structureModal").setAttribute("aria-hidden","false");detailDirty=true;resetCamera(detailCamera);$("closeStructure").focus({preventScroll:true});};
+$("closeStructure").onclick=closeStructure;
+$("infoButton").onclick=()=>{closeStructure();if($("info").classList.contains("open"))$("info").classList.remove("open");else{$("info").classList.add("open");$("info").tabIndex=-1;$("info").focus();}};
+window.addEventListener("keydown",e=>{
+ if(e.key==="Escape"){if($("structureModal").classList.contains("open"))closeStructure();else if($("info").classList.contains("open")){$("info").classList.remove("open");$("infoButton").focus();}else closeDrawer();}
+ const cam=e.target===C?mainCamera:e.target===DC?detailCamera:null;
+ if(cam){if(e.key==="ArrowLeft")cam.yaw-=.1;if(e.key==="ArrowRight")cam.yaw+=.1;if(e.key==="ArrowUp")cam.pitch=M.clamp(cam.pitch+.08,-.38,1.35);if(e.key==="ArrowDown")cam.pitch=M.clamp(cam.pitch-.08,-.38,1.35);if(e.key==="+"||e.key==="=")cam.zoom=M.clamp(cam.zoom*1.1,.55,3.7);if(e.key==="-")cam.zoom=M.clamp(cam.zoom/1.1,.55,3.7);if(e.key===" "){e.preventDefault();$("play").click();}dirty=true;detailDirty=true;}
+});
+function toast(t){$("toast").textContent=t;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),1200);}
+function update(scroll=false){
+ state=M.compute(S.chapter,S.material,S.params,S.stage,S.progress);let phase=M.steps[state.active];
+ $("stepDescription").textContent=phase[1];$("progress").value=S.progress;
+ q("#timeline button").forEach(b=>{let i=+b.dataset.stage;b.classList.toggle("current",i===S.stage);b.classList.toggle("done",i<S.stage);if(i===S.stage){b.setAttribute("aria-current","step");b._fill.style.width=(S.progress*100)+"%";}else{b.removeAttribute("aria-current");b._fill.style.width="0";}});
+ if(scroll){let b=$("timeline").querySelector(".current");if(b){let t=$("timeline");t.scrollLeft=Math.max(0,b.offsetLeft-t.offsetLeft-t.clientWidth/2+b.clientWidth/2);}}
+ if($("play").dataset.state!==String(S.playing)){icon($("play"),S.playing?"pause":"play");$("play").dataset.state=String(S.playing);$("play").title=S.playing?"暫停":"播放";$("play").setAttribute("aria-label",$("play").title);}
+ $("prev").disabled=S.stage===0;$("next").disabled=S.stage===state.steps.length-1&&S.progress===1;
+ q("[data-detail]").forEach(el=>{el.classList.toggle("active",el.dataset.detail===S.detailView);el.setAttribute("aria-selected",String(el.dataset.detail===S.detailView));});
+ $("dyeLegend").classList.toggle("hidden",state.material.kind!=="color");$("latentLegend").classList.toggle("hidden",S.chapter==="direct");
+ let sample=state.regions[S.sample],l=sample.layers[Math.min(S.channel,sample.layers.length-1)];
+ $("sampleName").textContent=sample.subject.name+(state.material.kind==="color"?" · "+["藍","綠","紅"][S.channel]+"感光層":"")+(state.second?" · 第二張":"");
+ const pct=x=>Math.round(x*100)+"%";
+ $("sampleValues").innerHTML="<strong>AgX "+pct(l.h)+"</strong>　Ag "+pct(l.a)+"　移除 "+pct(l.r);
+ $("mHal").style.width=100*l.h+"%";$("mAg").style.width=100*l.a+"%";$("mRem").style.width=100*l.r+"%";
+ $("detailDescription").textContent=state.material.name+" · "+phase[0]+" — "+phase[1];
+ $("detailNote").textContent=S.detailView==="coating"?"乳劑形成：鹵化銀結晶 → 化學／光譜增感 → 明膠塗布。層厚、銀量立體等效厚度及顯影曲線皆為教育示意。":S.detailView==="grains"?"晶粒分散在明膠內；金屬銀與乳劑分布連動，並非真實顯微照片。":"Ag⁺、鹵離子 X⁻ 與金屬銀的反應示意；直接正像相紙的實際專有微觀機制未公開。";
+ const obj=state.second?state.regions.map(r=>r.firstRGB):M.subjects.map(s=>s.rgb);
+ drawPreview($("sourceImage"),obj,false);drawPreview($("resultImage"),state.regions.map(r=>r.rgb),S.orientation==="camera");
+ dirty=true;detailDirty=true;
+}
+function proj(v){
+ const [x,y,z]=v,co=Math.cos(camera.yaw),si=Math.sin(camera.yaw),cp=Math.cos(camera.pitch),sp=Math.sin(camera.pitch);
+ const a=x*co-z*si,b=x*si+z*co,depth=b*cp+y*sp,vertical=y*cp-b*sp;
+ const f=25/Math.max(6,25-depth),s=unit*f*camera.zoom;
+ return {x:cx+a*s+camera.panX,y:cy-vertical*s+camera.panY,d:depth,s};
+}
+const rgbCache=new Map();
+function shade(c,m){
+ if(!rgbCache.has(c)){let s=c.replace("#","");if(s.length===3)s=s.split("").map(x=>x+x).join("");let n=parseInt(s,16);rgbCache.set(c,[n>>16&255,n>>8&255,n&255]);}
+ return "rgb("+rgbCache.get(c).map(v=>Math.round(M.clamp(v*m/255)*255)).join(",")+")";
+}
+function hex(rgb){return "#"+rgb.map(v=>Math.round(255*M.clamp(v)).toString(16).padStart(2,"0")).join("");}
+function face(v,c,shadeN=1,stroke=null,alpha=1){
+ const p=v.map(proj);faces.push({p,depth:p.reduce((s,a)=>s+a.d,0)/p.length,c:shade(c,shadeN),stroke,alpha});
+}
+function line3(a,b,c,width=1,alpha=1){let p=proj(a),q=proj(b);faces.push({p:[p,q],depth:(p.d+q.d)/2,stroke:c,width,alpha,line:true});}
+function box(x,y,z,w,h,d,c,alpha=1,stroke=null,rot=0){
+ if(w<=.001||h<=.001||d<=.001)return;
+ const v=[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[-1,1,-1],[1,1,-1],[1,1,1],[-1,1,1]].map(([a,b,k])=>{const X=a*w/2,Z=k*d/2;return [x+X*Math.cos(rot)-Z*Math.sin(rot),y+b*h,z+X*Math.sin(rot)+Z*Math.cos(rot)];});
+ [[0,1,2,3,.58],[0,1,5,4,.72],[1,2,6,5,.84],[2,3,7,6,.88],[3,0,4,7,.67],[4,5,6,7,1.12]].forEach(f=>face(f.slice(0,4).map(i=>v[i]),c,f[4],stroke,alpha));
+}
+function cylinder(x,y,z,r,h,c,alpha=1,n=16){
+ if(h<=.001)return;
+ let b=[],t=[];for(let i=0;i<n;i++){let a=i*2*Math.PI/n;b.push([x+r*Math.cos(a),y,z+r*Math.sin(a)]);t.push([x+r*Math.cos(a),y+h,z+r*Math.sin(a)]);}
+ face(b,c,.66,null,alpha);for(let i=0;i<n;i++){let j=(i+1)%n;face([b[i],b[j],t[j],t[i]],c,.78+.21*Math.cos((i/n)*Math.PI*2-.6),null,alpha);}face(t,c,1.12,null,alpha);
+}
+function ball(x,y,z,r,c,alpha=1,glow=false){
+ const p=proj([x,y,z]);faces.push({p:[p],depth:p.d,c,alpha,r:p.s*r,ball:true,glow});
+}
+function annotate(x,y,z,text,small=false,col="#dce2e3"){annotations.push({p:proj([x,y,z]),text,small,col});}
+function hit(x,y,z,id,radius=1.1){const p=proj([x,y,z]);hitAreas.push({p,id,r:Math.max(16,p.s*radius)});}
+function outlineBox(x,y,z,w,d,c){let a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],e=[x+w/2,y,z+d/2],f=[x-w/2,y,z+d/2];line3(a,b,c,1.5);line3(b,e,c,1.5);line3(e,f,c,1.5);line3(f,a,c,1.5);}
+function drawCoating(){
+ let m=state.material,layerlist;
+ if(m.kind==="color")layerlist=[["防護層","#becdd5",.13],["感藍乳劑 → 黃","#d0af45",.58],["黃色濾光層","#b9a050",.12],["感綠乳劑 → 洋紅","#bb5e8a",.58],["中間層","#777e80",.10],["感紅乳劑 → 青","#53a9bc",.58],["片基","#85a0b0",.34],["防光暈層","#535b65",.14]];
+ else if(m.kind==="film")layerlist=[["防護層","#a7bac6",.12],["明膠鹵化銀乳劑","#c6b073",1],["黏著層","#9baeb5",.14],["透明片基","#829aa6",.65],["防光暈層","#56616b",.17]];
+ else if(m.kind==="rc")layerlist=[["防護層","#d8d7cb",.13],["混合乳劑（藍／綠增感）","#c8b277",.8],["樹脂／白色反射層","#c1c5bd",.25],["紙基","#b7ab94",.7],["背面樹脂層","#adb5b4",.2]];
+ else layerlist=[["防護層","#d8d7cb",.13],[m.kind==="direct"?"直接正像乳劑":"明膠鹵化銀乳劑",m.kind==="direct"?"#c58f98":"#c8b277",.8],["硫酸鋇反射層","#d7d7cf",.22],["纖維紙基","#b7ab94",.85]];
+ const layer=state.regions[S.sample].layers;let y=-1;const rows=layerlist.slice().reverse();
+ for(const [idx,entry] of rows.entries()){
+  const [name,col,h]=entry;let sep=state.chapter==="lab"&&state.active==="coat"?.52*(1-S.progress)+.025:.26,ww=7.1,dd=4.7;
+  box(-.65,y,-.3,ww,h,dd,col,.83);
+  if(name.includes("乳劑")){
+   const ln=m.kind==="color"?(name.includes("藍")?0:name.includes("綠")?1:2):0;
+   const l=layer[ln]||layer[0];
+   for(let j=0;j<36;j++){
+    const rx=-3.7+(j%9)*.76,rz=-2.05+Math.floor(j/9)*1.23;
+    const typ=M.classify(l,(j+.5)/36,state.chapter);
+    if(typ==="fix"||typ==="bleach")continue;
+    const c=typ==="ag"?cAg:typ==="latent"?cLat:cHal;
+    const gy=y+h*.35;
+    if(m.grain==="tabular")cylinder(rx,gy,rz,.15,.06,c,1,6);else box(rx,gy,rz,.22,.22,.22,c);
+   }
+  }
+  annotate(3.25,y+h*.5,-.3,name,true);y+=h+sep;
+ }
+}
+function prng(i){let x=Math.sin(i*127.1+3.71)*43758.5453;return x-Math.floor(x);}
+function drawGrains(){
+ const l=state.regions[S.sample].layers[Math.min(S.channel,state.regions[S.sample].layers.length-1)],mat=state.material;
+ box(0,-.18,0,7.8,.15,6.4,mat.kind==="film"?"#536b79":"#b2afa3");outlineBox(0,-.02,0,8,6.6,"#8e9b9c");
+ let n=S.quality==="low"?54:96;
+ // fixed rank maps equal initial silver units, geometry size is visual.
+ for(let i=0;i<n;i++){
+  let t=(i+.5)/n,typ=M.classify(l,t,state.chapter);
+  let x=(prng(i*7+1)-.5)*7.2,z=(prng(i*7+2)-.5)*5.8,y=.12+prng(i*7+3)*2.8;
+  let size=.14+prng(i*7+4)*.14,c=typ==="ag"?cAg:typ==="latent"?cLat:cHal;
+  if(mat.kind==="color"&&l.dye>t)ball(x,y+.12,z,.27,CMY[S.channel],.58,true);
+  if(typ==="bleach"||typ==="fix"){
+   if(["bleach","fix","paperFix","colorBleach"].includes(state.active)&&S.progress<1)ball(x+Math.sin(i)*S.progress,y+S.progress*2,z,.065,cRemoved,.8);
+   continue;
+  }
+  if(state.chapter==="lab"&&state.active==="precipitate"){
+   const g=.12+.88*S.progress;
+   if(prng(i*5+2)>S.progress){ball(x,y,z,.06,i%2?"#bfcbd9":"#d4b76d");continue;}
+   size*=g;
+  }
+  if(typ==="ag"){for(let j=0;j<4;j++)ball(x+Math.sin(j*2.4)*size*.5,y+Math.cos(j*2)*size*.42,z+Math.cos(j*2.4)*size*.5,size*.51,c);}
+  else if(mat.grain==="tabular"){cylinder(x,y,z,size*1.25,size*.22,c,1,6);}
+  else if(mat.grain==="core"){box(x,y,z,size*1.55,size*.95,size*1.55,c,.75,"#e0d3a8");box(x,y+.08,z,size*.77,size*.72,size*.77,"#9c8c62");}
+  else box(x,y,z,size*1.32,size*(.85+prng(i+80)*.55),size*1.12,c,1,null,prng(i*7+6));
+  if(mat.kind==="rc"&&typ!=="ag")ball(x+size*.37,y+size*.65,z,.044,["#789fce","#91c2a2","#53947d"][i%3],.95);
+  if(typ==="latent"&&S.chapter!=="direct"){ball(x+size*.35,y+size,z,.055,"#f7f5d4",1,true);}
+  if(state.chapter==="lab"&&state.active==="sensitise"&&prng(i*19)<S.progress)ball(x+size*.3,y+size,z,.058,"#f7f5d4",1,true);
+
+ }
+ if(mat.kind==="color")annotate(0,3.55,0,["感藍／黃色染料","感綠／洋紅染料","感紅／青色染料"][S.channel]);
+ else if(mat.kind==="rc")annotate(0,3.55,0,"混合乳劑 · 藍／綠增感示意");
+ else annotate(0,3.55,0,mat.grain==="core"?"Core-Shell 構造近似":mat.grain==="tabular"?"扁平晶粒":"傳統晶粒");
+}
+function drawAtoms(){
+ const l=state.regions[S.sample].layers[Math.min(S.channel,state.regions[S.sample].layers.length-1)],isDirect=S.chapter==="direct";
+ const current=state.active,pg=S.progress,ex=["expose","expose2","reexpose"].includes(current)&&!isDirect;
+ const dev=["dev","dev2","paperDev","colorDev"].includes(current)&&!isDirect;
+ const bleach=["bleach","colorBleach"].includes(current),fix=["fix","paperFix"].includes(current);
+ const lattice=4,sp=.94;
+ // Alternating Ag+ / X- rocksalt network, explicitly concept visualization of representative center.
+ for(let ix=0;ix<lattice;ix++)for(let iy=0;iy<lattice;iy++)for(let iz=0;iz<lattice;iz++){
+  let x=(ix-1.5)*sp,y=iy*sp,z=(iz-1.5)*sp,n=ix*16+iy*4+iz,ag=(ix+iy+iz)%2===0;
+  const rank=prng(n*13+4),type=M.classify(l,rank,state.chapter),off=type==="bleach"||type==="fix",metal=type==="ag";
+  if(off){if((bleach||fix)&&pg<1&&ag)ball(x+Math.sin(n)*pg,y+pg*2,z,.11,cRemoved,.85,true);continue;}
+  if(!ag&&metal)continue;
+  ball(x,y,z,ag?.18:.24,ag?(metal?"#535b61":"#c5d6e3"):"#be9f5a");
+  if(ix<3&&rank>.35)line3([x,y,z],[x+sp,y,z],"#818684",.6,.35);
+  if(iy<3&&rank>.35)line3([x,y,z],[x,y+sp,z],"#818684",.6,.35);
+ }
+ if((ex||dev)&&pg>0){
+   const a=pg,source=[-3.4,4.15,-1.6],target=[.85,2.85,.85];
+   line3(source,target,"#eacb7a",1.5,.6);
+   ball(source[0]+(target[0]-source[0])*a,source[1]+(target[1]-source[1])*a,source[2]+(target[2]-source[2])*a,.13,ex?"#ffdd69":"#6ed4ef",1,true);
+   for(let j=0;j<Math.ceil(pg*6);j++)ball(target[0]+Math.sin(j*2)*.17,target[1]+Math.cos(j*2)*.16,target[2]+Math.sin(j*3)*.17,.12,"#51595e");
+   annotate(0,4.6,0,ex?"光子 → 電子 → 潛影中心":"顯影劑供電子：Ag⁺ → Ag");
+ }else if(bleach)annotate(0,4.1,0,state.active==="colorBleach"?"Ag → 可定影銀鹽":"Ag → Ag⁺ → 移除");
+ else if(fix)annotate(0,4.1,0,"AgX → 可溶性銀錯合物");
+ else annotate(0,4.1,0,isDirect?"AgX 結構 · 正像反向機制未公開":"Ag⁺ / X⁻ 交替晶格");
+ annotate(-2.5,.4,1.6,"淺藍 Ag⁺",true,"#c5d6e3");annotate(2.5,.4,1.6,"金色 X⁻",true,"#ddc583");
+}
+// Stand-up source geometry and its matching image-plane regions.
+const AXIS_Y=1.93,FX=4.45,SX=-4.6,IMAGE_SCALE=.87;
+const shapeCenters=[{y:1.96,z:-1.32},{y:2.29,z:1.30},{y:.86,z:1.30}];
+function disk2(y,z,r,n=36){return Array.from({length:n},(_,i)=>{let a=2*Math.PI*i/n;return {y:y+Math.sin(a)*r,z:z+Math.cos(a)*r};});}
+function sun2(y,z){return Array.from({length:48},(_,i)=>{let a=2*Math.PI*i/48;let j=i%6,r=j===0?1.10:j===1||j===5?.73:.73;return {y:y+Math.sin(a)*r,z:z+Math.cos(a)*r};});}
+function shapePolys(){const [a,b,c]=shapeCenters;return [sun2(a.y,a.z),disk2(b.y,b.z,.60),[{y:.05,z:c.z-.65},{y:1.67,z:c.z-.65},{y:1.67,z:c.z+.65},{y:.05,z:c.z+.65}]];}
+function imagePolys(){return shapePolys().map(poly=>poly.map(p=>({y:AXIS_Y-(p.y-AXIS_Y)*IMAGE_SCALE,z:-p.z*IMAGE_SCALE})));}
+function sphereMesh(x,y,z,r,c){
+ const rows=S.quality==="low"?7:10,cols=S.quality==="low"?12:16;
+ const v=(i,j)=>{let a=Math.PI*i/rows,b=2*Math.PI*j/cols;return [x+r*Math.sin(a)*Math.cos(b),y+r*Math.cos(a),z+r*Math.sin(a)*Math.sin(b)];};
+ for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+  const p=[v(i,j),v(i,j+1),v(i+1,j+1),v(i+1,j)],n=p.reduce((a,b)=>a.map((v,k)=>v+b[k]/4),[0,0,0]),light=.84+.25*(n[1]-y)/r-.09*(n[0]-x)/r+.08*(n[2]-z)/r;
+  face(p,c,light);
+ }
+}
+function cone(base,tip,r,c,n=8){
+ const dir=tip.map((v,i)=>v-base[i]),norm=Math.hypot(...dir),u=dir.map(v=>v/norm);
+ let ref=Math.abs(u[0])>.8?[0,1,0]:[1,0,0],v=[u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]],len=Math.hypot(...v);v=v.map(x=>x/len);
+ let w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+ const ring=Array.from({length:n},(_,j)=>base.map((a,i)=>a+r*(v[i]*Math.cos(j*2*Math.PI/n)+w[i]*Math.sin(j*2*Math.PI/n))));
+ face(ring,c,.73);for(let j=0;j<n;j++)face([ring[j],ring[(j+1)%n],tip],c,.82+.19*Math.cos(j*2*Math.PI/n-.6));
+}
+function drawObject(colors){
+ const sun=shapeCenters[0],head=shapeCenters[1],body=shapeCenters[2],col=hex(colors[0]);
+ box(SX,-.13,0,1.85,.16,5.35,"#657276");
+ // Sphere and vertical radial spines; the sun sits on a slim display post.
+ cylinder(SX,.025,sun.z,.048,.81,"#788186",1,10);
+ sphereMesh(SX,sun.y,sun.z,.73,col);
+ for(let j=0;j<8;j++){let a=j*Math.PI/4,dy=Math.sin(a),dz=Math.cos(a);
+  cone([SX,sun.y+dy*.64,sun.z+dz*.64],[SX,sun.y+dy*1.10,sun.z+dz*1.10],.15,col);
+ }
+ // two short axial spines give the sun true depth in side views.
+ for(let sign of [-1,1])cone([SX+sign*.67,sun.y,sun.z],[SX+sign*.91,sun.y,sun.z],.105,col);
+ box(SX,.05,body.z,1.30,1.62,1.30,hex(colors[2]));
+ sphereMesh(SX,head.y,head.z,.60,hex(colors[1]));
+ for(let i=0;i<3;i++){let a=shapeCenters[i];hit(SX,a.y,a.z,i,.69);}
+}
+function planePoly(x,poly,col,shadeN=1){face(poly.map(p=>[x,p.y,p.z]),col,shadeN);}
+function groupDepth(children){return children.length?children.reduce((s,f)=>s+f.depth,0)/children.length:0;}
+function pushGroup(children,depth=groupDepth(children)){faces.push({children,depth,alpha:1});}
+function prismSides(x1,x2,poly,col){
+ if(Math.abs(x1-x2)<.0001)return;
+ for(let i=0;i<poly.length;i++){
+  let a=poly[i],b=poly[(i+1)%poly.length];
+  face([[x1,a.y,a.z],[x1,b.y,b.z],[x2,b.y,b.z],[x2,a.y,a.z]],col,.78+.18*Math.sin(i*2*Math.PI/poly.length+.6));
+ }
+}
+function drawFilm(){
+ // One ordered render group per film assembly. The selected face is drawn as a
+ // single composited surface; image polygons never compete with equal-depth backing faces.
+ const centerX=FX,thickness=.20,y0=0.03,y1=4.12,z0=-2.3,z1=2.3;
+ const camX=25*Math.sin(camera.yaw)*Math.cos(camera.pitch),side=camX>=centerX?1:-1;
+ filmSide=side;
+ const edgeColor=state.material.kind==="film"||state.material.kind==="color"?"#78909d":"#c6c2af";
+ const background=hex(state.regions[5].rgb),x0=centerX+side*thickness/2;
+ let begin=faces.length;
+ box(centerX,y0,0,thickness,y1-y0,z1-z0,edgeColor);
+ let backing=faces.splice(begin);backing.sort((a,b)=>a.depth-b.depth);
+ // The visible face is explicitly composited after backing. Both sides have the
+ // original mapped image; geometric edge-on views are naturally foreshortened.
+ const panel=[{y:y0,z:z0},{y:y0,z:z1},{y:y1,z:z1},{y:y1,z:z0}];
+ planePoly(x0,panel,background,1);
+ const painted=faces.splice(begin);
+ const polys=imagePolys();
+ const volumes=[];
+ for(let i=0;i<3;i++){
+  const r=state.regions[i],poly=polys[i],tone=hex(r.rgb);let segStart=faces.length;
+  let capX=x0;
+  if(side===-1){
+   const scale=state.material.kind==="color"?.33:.96;
+   const segments=[];
+   for(let k=0;k<r.layers.length;k++){
+    const l=r.layers[k];
+    if(l.a>.0001)segments.push([l.a*scale,cAg]);
+    if(l.h>.0001)segments.push([l.h*scale,cHal]);
+    if(state.material.kind==="color"&&l.dye>.0001)segments.push([l.dye*.095,CMY[k]]);
+   }
+   for(const [th,col] of segments){prismSides(capX,capX-th,poly,col);capX-=th;}
+  }
+  // Each cap is composited over its own sides (same x plane); this is not z-fighting.
+  let sides=faces.splice(segStart);sides.sort((a,b)=>a.depth-b.depth);
+  planePoly(capX,poly,tone);
+  let cap=faces.splice(segStart);
+  const pp=proj([capX,AXIS_Y-(shapeCenters[i].y-AXIS_Y)*IMAGE_SCALE,-shapeCenters[i].z*IMAGE_SCALE]);
+  volumes.push({children:[...sides,...cap],depth:pp.d,alpha:1});
+  hit(capX,AXIS_Y-(shapeCenters[i].y-AXIS_Y)*IMAGE_SCALE,-shapeCenters[i].z*IMAGE_SCALE,i,.66);
+ }
+ volumes.sort((a,b)=>a.depth-b.depth);
+ filmFaceCount=volumes.length;
+ pushGroup([...backing,...painted,...volumes],proj([centerX,(y0+y1)/2,0]).d);
+ // subtle edge stand and removal particles are separate physical display markers.
+ box(centerX,-.13,0,.8,.14,4.8,"#657276");
+ if(side===-1&&["bleach","fix","paperFix","colorBleach"].includes(state.active)&&S.progress>0&&S.progress<1){
+  for(let i=0;i<3;i++){let l=state.regions[i].layers[0],n=Math.min(10,Math.round((l.r||l.rehal)*15));for(let j=0;j<n;j++){
+   const p=shapeCenters[i],x=x0-.18-S.progress*.9;
+   ball(x,AXIS_Y-(p.y-AXIS_Y)*IMAGE_SCALE+Math.sin(j*2.4)*.46+S.progress*.34,-p.z*IMAGE_SCALE+Math.cos(j*2.4)*.55,.033,cRemoved,.78);
+  }}
+ }
+}
+function drawOptics(){
+ const sourceColors=state.second?state.regions.map(r=>r.firstRGB):M.subjects.map(s=>s.rgb);
+ // In the optional traditional two-paper method, the first paper negative is a real flat object.
+ if(state.second){
+  const a=faces.length;
+  box(SX,.03,0,.16,4.02,4.6,hex(sourceColors[5]));let back=faces.splice(a);back.sort((x,y)=>x.depth-y.depth);
+  const sign=25*Math.sin(camera.yaw)*Math.cos(camera.pitch)>=SX?1:-1,xx=SX+sign*.081;
+  planePoly(xx,[{y:.03,z:-2.3},{y:4.05,z:-2.3},{y:4.05,z:2.3},{y:.03,z:2.3}],hex(sourceColors[5]));
+  for(let i=0;i<3;i++)planePoly(xx,shapePolys()[i],hex(sourceColors[i]));
+  pushGroup([...back,...faces.splice(a)],proj([SX,2,0]).d);
+ }else drawObject(sourceColors);
+ box(0,-.13,0,.68,.15,3.15,"#657276");
+ // Lens profile in YZ with axis at center; thin virtual lens, not thick optical simulation.
+ const ring=disk2(AXIS_Y,0,1.56,40).map(p=>[0,p.y,p.z]);
+ face(ring,"#80b9c8",1,"#9fc7d1",.15);
+ for(let j=0;j<ring.length;j++)line3(ring[j],ring[(j+1)%ring.length],"#add2df",1.5,.9);
+ line3([SX-.55,AXIS_Y,0],[FX+.35,AXIS_Y,0],"#899a9f",.7,.2);
+ for(let i=0;i<3;i++){
+  const p=shapeCenters[i],targetY=AXIS_Y-(p.y-AXIS_Y)*IMAGE_SCALE,targetZ=-p.z*IMAGE_SCALE;
+  line3([SX+.10,p.y,p.z],[0,AXIS_Y,0],"#e4c981",1.05,.43);
+  line3([0,AXIS_Y,0],[FX-.13,targetY,targetZ],"#e4c981",1.05,.43);
+ }
+ drawFilm();
+ annotate(SX,3.50,0,state.second?"紙負片":"object",true);
+ annotate(0,3.72,0,"lens",true);
+ annotate(FX,4.35,0,"film",true);
+}
+function drawPreview(c,col,flip){
+ const a=c.getContext("2d"),w=c.width,h=c.height;
+ a.setTransform(1,0,0,1,0,0);a.clearRect(0,0,w,h);
+ a.fillStyle=M.colorCSS(col[5]);a.fillRect(0,0,w,h);
+ if(flip){a.translate(w,h);a.rotate(Math.PI);}
+ const px=z=>(z+2.45)/4.9*w,py=y=>(4.15-y)/4.15*h;
+ for(const [i,poly] of shapePolys().entries()){
+  a.fillStyle=M.colorCSS(col[i]);a.beginPath();poly.forEach((v,j)=>j?a.lineTo(px(v.z),py(v.y)):a.moveTo(px(v.z),py(v.y)));a.closePath();a.fill();
+ }
+ a.setTransform(1,0,0,1,0,0);
+}
+function paintFace(f){
+ ctx.globalAlpha=f.alpha??1;
+ if(f.children){for(const child of f.children)paintFace(child);return;}
+ if(f.ball){let p=f.p[0],r=Math.max(.5,f.r);if(f.glow||r>5){let grad=ctx.createRadialGradient(p.x-r*.33,p.y-r*.36,r*.05,p.x,p.y,r);grad.addColorStop(0,shade(f.c,1.4));grad.addColorStop(1,shade(f.c,.68));ctx.fillStyle=grad;}else ctx.fillStyle=f.c;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();return;}
+ ctx.beginPath();f.p.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+ if(f.line){ctx.strokeStyle=f.stroke;ctx.lineWidth=f.width;ctx.stroke();}else{ctx.closePath();ctx.fillStyle=f.c;ctx.fill();if(f.stroke){ctx.strokeStyle=f.stroke;ctx.lineWidth=.65;ctx.stroke();}}
+}
+function textLabels(){
+ for(const {p,text,small,col} of annotations){
+  if(p.x<8||p.x>W-8||p.y<8||p.y>H-8)continue;
+  const fs=small?(W<500?10:12):(W<500?12:14);ctx.font=(small?"500 ":"600 ")+fs+"px system-ui, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.lineWidth=3;ctx.strokeStyle="#14191ba0";ctx.strokeText(text,p.x,p.y);ctx.fillStyle=col;ctx.fillText(text,p.x,p.y);
+ }
+}
+function drawScene(canvas,cam,view){
+ const b=canvas.getBoundingClientRect();if(b.width<2||b.height<2)return;
+ W=b.width;H=b.height;DPR=S.quality==="low"?1:S.quality==="high"?Math.min(2,devicePixelRatio||1):Math.min(1.5,devicePixelRatio||1);
+ if(canvas.width!==Math.round(W*DPR)||canvas.height!==Math.round(H*DPR)){canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);}
+ ctx=canvas.getContext("2d",{alpha:true});camera=cam;ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
+ const portrait=W<550&&H>W;
+ if(view==="optics"){
+  const reserve=portrait?0:Math.min(W*.22,190);
+  unit=Math.min((W-reserve)/(portrait?13.3:14.6),H/(portrait?9.4:7.4));
+  cx=portrait?W*.5:(W-reserve)*.52;
+  cy=H*(portrait?.72:.66);
+ }else{
+  unit=Math.min(W/(view==="coating"?13.8:11.6),H/(view==="coating"?8.5:6.4));
+  cx=W*.48;cy=H*.68;
+ }
+ faces=[];annotations=[];hitAreas=[];
+ for(let i=-6;i<=6;i++){line3([i,-.22,-3.7],[i,-.22,3.7],"#8b9697",.6,.10);line3([-6,-.22,i*.62],[6,-.22,i*.62],"#8b9697",.6,.10);}
+ if(view==="optics")drawOptics();else if(view==="coating")drawCoating();else if(view==="grains")drawGrains();else drawAtoms();
+ faces.sort((a,b)=>a.depth-b.depth);
+ for(const f of faces)paintFace(f);
+ ctx.globalAlpha=1;textLabels();
+ if(view==="optics"){mainLayout={cx,cy};lastMainHits=hitAreas.slice();mainFaceCount=faces.length;}else{detailLayout={cx,cy};detailFaceCount=faces.length;}
+}
+if("ResizeObserver" in window){const ro=new ResizeObserver(()=>{dirty=true;detailDirty=true;});ro.observe(C);ro.observe(DC);}
+window.addEventListener("resize",()=>{dirty=true;detailDirty=true;});
+function attachNavigation(canvas,cam,layout,onPick){
+ const pointers=new Map();let moving=false,gesture=null,down=null;
+ function getPoint(e){let r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+ function change(){if(cam===mainCamera)dirty=true;else detailDirty=true;}
+ function zoomAt(f,x,y){let old=cam.zoom,n=M.clamp(old*f,.55,4),ratio=n/old,loc=layout();cam.panX=(x-loc.cx)-(x-loc.cx-cam.panX)*ratio;cam.panY=(y-loc.cy)-(y-loc.cy-cam.panY)*ratio;cam.zoom=n;change();}
+ canvas.addEventListener("pointerdown",e=>{e.preventDefault();let p=getPoint(e);p.pan=e.button===2||e.shiftKey||e.button===1;pointers.set(e.pointerId,p);try{canvas.setPointerCapture(e.pointerId);}catch{}canvas.focus({preventScroll:true});
+  if(pointers.size===1){down={...p};moving=false;gesture=null;}else{let a=[...pointers.values()];gesture={dist:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};moving=true;}canvas.classList.add("dragging");
+ });
+ canvas.addEventListener("pointermove",e=>{if(!pointers.has(e.pointerId))return;let old=pointers.get(e.pointerId),p=getPoint(e);p.pan=old.pan;pointers.set(e.pointerId,p);
+  if(pointers.size>=2){let a=[...pointers.values()],g={dist:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};if(gesture&&gesture.dist>2){cam.panX+=g.x-gesture.x;cam.panY+=g.y-gesture.y;zoomAt(g.dist/gesture.dist,g.x,g.y);}gesture=g;moving=true;}
+  else if(down){let dx=p.x-old.x,dy=p.y-old.y;if(Math.hypot(p.x-down.x,p.y-down.y)>5)moving=true;
+  if(moving){if(p.pan){cam.panX+=dx;cam.panY+=dy;}else{cam.yaw-=dx*.009;cam.pitch=M.clamp(cam.pitch+dy*.007,-.38,1.42);}change();}}
+ });
+ function end(e,cancel=false){if(!pointers.has(e.pointerId))return;let p=getPoint(e);
+  if(!cancel&&!moving&&pointers.size===1&&down&&!down.pan&&onPick)onPick(p);
+  pointers.delete(e.pointerId);gesture=null;if(pointers.size===1){down={...[...pointers.values()][0]};moving=true;}else{down=null;canvas.classList.remove("dragging");}
+ }
+ canvas.addEventListener("pointerup",e=>end(e));canvas.addEventListener("pointercancel",e=>end(e,true));canvas.addEventListener("lostpointercapture",e=>end(e,true));
+ canvas.addEventListener("wheel",e=>{e.preventDefault();let p=getPoint(e);zoomAt(Math.exp(-e.deltaY*.0012),p.x,p.y);},{passive:false});
+ canvas.addEventListener("contextmenu",e=>e.preventDefault());
+ window.addEventListener("blur",()=>{pointers.clear();gesture=null;down=null;canvas.classList.remove("dragging");});
+}
+attachNavigation(C,mainCamera,()=>mainLayout,p=>{
+ const found=lastMainHits.filter(h=>Math.hypot(p.x-h.p.x,p.y-h.p.y)<h.r).sort((a,b)=>Math.hypot(p.x-a.p.x,p.y-a.p.y)-Math.hypot(p.x-b.p.x,p.y-b.p.y));
+ if(found.length){S.sample=found[0].id;$("sampleSelect").value=S.sample;update();}
+});
+attachNavigation(DC,detailCamera,()=>detailLayout,null);
+document.addEventListener("visibilitychange",()=>{last=0;if(document.hidden){S.playing=false;update();}});
+function tick(t){
+ const dt=last?Math.min(.1,(t-last)/1000):0;last=t;
+ if(S.playing&&dt>0){
+  let budget=dt,loops=0,stageBefore=S.stage;
+  while(budget>1e-9&&loops++<20){
+   let dur=M.steps[M.chapters[S.chapter].steps[S.stage]][2],remaining=(1-S.progress)*dur;
+   if(budget>=remaining){budget-=remaining;S.progress=1;if(S.stage===state.steps.length-1){S.playing=false;break;}S.stage++;S.progress=0;}
+   else{S.progress+=budget/dur;budget=0;}
+  }
+  update(S.stage!==stageBefore);
+ }
+ if(dirty){drawScene(C,mainCamera,"optics");dirty=false;frame++;}
+ if(detailDirty&&$("structureModal").classList.contains("open")){drawScene(DC,detailCamera,S.detailView);detailDirty=false;}
+ requestAnimationFrame(tick);
+}
+window.__filmDebug={getState:()=>JSON.parse(JSON.stringify(state)),getUI:()=>({...S,params:{...S.params},camera:{...mainCamera},detailCamera:{...detailCamera},frame,mainFaceCount,detailFaceCount,filmSide,filmFaceCount}),setStage:(i,p)=>{S.stage=M.clamp(i,0,M.chapters[S.chapter].steps.length-1)|0;S.progress=M.clamp(p);S.playing=false;update();},setDetail,selectChapter,setYaw:y=>{mainCamera.yaw=y;dirty=true;},model:M};
+populateParams();populateTimeline();$("chapter").value="bw";update(true);requestAnimationFrame(tick);
+})();
+</script></body></html>
