@@ -38,24 +38,53 @@ function mobilDecision({ownBefore,ownAfter,newFollowerBefore=0,newFollowerAfter=
 function laneNeighbors(a,p,neighbors,width=a.width){let lead=null,follow=null,front=Infinity,rear=Infinity;for(let b of neighbors){if(b===a||b.metric==='pedestrian'||b.fallen||Math.abs(b.pose.y-p.y)>1.2||Math.cos(b.pose.yaw-p.yaw)<.9)continue;let dx=b.pose.x-p.x,dz=b.pose.z-p.z,along=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),lat=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));if(lat>Math.min(width*.48,(a.width+b.width)/2+.2))continue;let gap=Math.abs(along)-(a.length+b.length)/2;if(along>=0&&gap<front){lead=b;front=gap}else if(along<0&&gap<rear){follow=b;rear=gap}}return {lead,follow,front,rear}}
 function collides(a,p,b,q,margin=clearance(a,b)){if(p.y+(a.fallen?.35:a.height)<=q.y||q.y+(b.fallen?.35:b.height)<=p.y)return false;let al=a.fallen?Math.max(a.height,a.length):a.length,bl=b.fallen?Math.max(b.height,b.length):b.length,dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>(Math.hypot(a.width,al)+Math.hypot(b.width,bl))/2+margin)return false;for(let yaw of [p.yaw,q.yaw])for(let theta of [yaw,yaw+Math.PI/2]){let ax=Math.sin(theta),az=Math.cos(theta),ext=(u,v)=>Math.abs(Math.cos(theta-v.yaw))*(u.fallen?Math.max(u.height,u.length):u.length)/2+Math.abs(Math.sin(theta-v.yaw))*u.width/2;if(Math.abs(dx*ax+dz*az)>=ext(a,p)+ext(b,q)+margin)return false}return true}
 // 0.930: conservative movement conflicts. Unknown geometry is never certified compatible.
-function phasePlan(j,dimensions={width:2.55,length:12,height:3.4}){
+function phasePlan(j,dimensions={width:2.55,length:12,height:3.4},fixed=j.controlConfig?.fixedPhases||{}){
  const lanes=new Map(j.lanes.map(l=>[l.id,l])),moves=new Map(j.movements.filter(m=>m.enabled!==false&&lanes.get(m.fromLane)?.enabled!==false&&lanes.get(m.toLane)?.enabled!==false).map(m=>[m.id,m]));
  const groups=j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length),nodes=[];
  for(const nodeId of new Set(groups.map(g=>g.nodeId))){const gs=groups.filter(g=>g.nodeId===nodeId),items=gs.flatMap(g=>g.movementIds.filter(id=>moves.has(id)).map(id=>({id,group:g.id,m:moves.get(id)}))),pairs=[],phases=[];
  const poses=new Map;for(const {id,m} of items){if(!m.points||m.points.length<2)continue;const p=path(m.points),a=lanes.get(m.fromLane),b=lanes.get(m.toLane);if(!a||!b||p.length<.01)continue;let q=[];for(const e of p.seg){let yaw=Math.atan2(e.b.x-e.a.x,e.b.z-e.a.z),prev=q.at(-1);if(prev){let angle=Math.atan2(Math.sin(yaw-prev.yaw),Math.cos(yaw-prev.yaw)),steps=Math.ceil(Math.abs(angle)/.06);for(let k=1;k<steps;k++)q.push({...e.a,yaw:prev.yaw+angle*k/steps})}let n=Math.max(1,Math.ceil(e.len/.4));for(let i=0;i<=n;i++){let f=i/n;q.push({x:e.a.x+(e.b.x-e.a.x)*f,y:e.a.y+(e.b.y-e.a.y)*f,z:e.a.z+(e.b.z-e.a.z)*f,yaw})}}poses.set(id,q)}
  function conflict(a,b){if(a.id===b.id||a.m.fromLane===b.m.fromLane||a.m.toLane===b.m.toLane)return true;let aa=poses.get(a.id),bb=poses.get(b.id);if(!aa?.length||!bb?.length)return true;
- // Swept OBB samples, with .45m margin for between-sample translation. Curved turns are not certified concurrent in this first implementation.
+ // Swept OBB samples, with .45m margin for between-sample translation on curves.
  let l=lanes.get(a.m.fromLane),r=lanes.get(b.m.fromLane);if(!l||!r)return true;
  // Only certify non-adjacent approaches with opposing headings; curved movements still need sampled envelope separation.
  let sameRoad=l.roadId===r.roadId||l.name&&l.name===r.name;let through=a.m.turn==='through'&&b.m.turn==='through';if(Math.cos(l.yaw-r.yaw)>(sameRoad&&through?-.80:-.94))return true;
+ // A through pair must link the same two arms in reverse. Never rely on names,
+ // signal order or just opposing incoming headings (forks can share those).
+ if(through){
+  const u=lanes.get(a.m.toLane),v=lanes.get(b.m.toLane);
+  if(a.group===b.group||![l,r,u,v].every(x=>Number.isFinite(x?.yaw)))return true;
+  if(Math.cos(l.yaw-v.yaw)>-.985||Math.cos(r.yaw-u.yaw)>-.985)return true;
+ }
  let straight=through&&[aa,bb].every(q=>q.every(x=>Math.abs(Math.sin(x.yaw-q[0].yaw))<.025))&&Math.abs(Math.sin(l.yaw-r.yaw))<.025;return aa.some(x=>bb.some(y=>collides(dimensions,x,dimensions,y,straight?.12:.45)));}
  for(let i=0;i<items.length;i++)for(let k=i+1;k<items.length;k++)pairs.push({a:items[i].id,b:items[k].id,conflict:conflict(items[i],items[k])});
  const blocked=(a,b)=>a===b||pairs.find(p=>p.a===a&&p.b===b||p.a===b&&p.b===a)?.conflict!==false;
  if(!items.length){for(let g of gs)if(g.movementIds.some(id=>!j.movements.some(m=>m.id===id)))phases.push({id:g.id,groupIds:[g.id],movementIds:g.movementIds.slice(),kind:'legacy'});}
- else { // Shared-lane approaches require a solo service phase to avoid head-of-line blocking.
- let pending=items.filter(x=>x.m.turn==='through');while(pending.length){let a=pending.shift(),members=[a];for(let i=0;i<pending.length;){let b=pending[i];if(members.every(x=>!blocked(x.id,b.id))){members.push(b);pending.splice(i,1)}else i++}if(members.length>1){let groupIds=[...new Set(members.map(x=>x.group))];phases.push({id:'PAIR:'+members.map(x=>x.id).join('+'),groupIds,movementIds:members.map(x=>x.id),kind:'through',protected:true});}}
- let throughs=items.filter(x=>x.m.turn==='through');for(let i=0;i<throughs.length;i++)for(let k=i+1;k<throughs.length;k++){let a=throughs[i],b=throughs[k];if(a.group!==b.group&&!blocked(a.id,b.id)&&!phases.some(p=>p.movementIds.includes(a.id)&&p.movementIds.includes(b.id)))phases.push({id:'PAIR:'+a.id+'+'+b.id,groupIds:[a.group,b.group],movementIds:[a.id,b.id],kind:'through',protected:true});}
- for(let g of gs){let ids=items.filter(x=>x.group===g.id);if(ids.length)phases.push({id:g.id,groupIds:[g.id],movementIds:ids.map(x=>x.id),kind:'approach',protected:false});}
+ else {
+ // Keep the original PAIR IDs for saved timings. Cover every safe through
+ // movement before considering alternate lane combinations for manual use.
+ const throughs=items.filter(x=>x.m.turn==='through'),paired=new Set,alternates=[];
+ for(let i=0;i<throughs.length;i++)for(let k=i+1;k<throughs.length;k++){
+  const a=throughs[i],b=throughs[k];
+  if(a.group===b.group||blocked(a.id,b.id))continue;
+  const p={id:'PAIR:'+a.id+'+'+b.id,groupIds:[a.group,b.group],movementIds:[a.id,b.id],kind:'through',protected:true};
+  if(!paired.has(a.id)&&!paired.has(b.id)){
+   phases.push(p);paired.add(a.id);paired.add(b.id);
+  }else alternates.push(p);
+ }
+ for(const p of alternates){
+  if(p.movementIds.every(id=>paired.has(id)))p.manualOnly=true;
+  phases.push(p);for(const id of p.movementIds)paired.add(id);
+ }
+ // A saved plan may explicitly exclude all pairs serving a movement. Only
+ // those movements fall back to their old one-approach service, never an
+ // additional unilateral green for a through movement already scheduled.
+ const scheduled=new Set(phases.filter(p=>fixed[JSON.stringify([nodeId,p.id])]??!p.manualOnly).flatMap(p=>p.movementIds));
+ for(const g of gs){
+  const ids=items.filter(x=>x.group===g.id&&!scheduled.has(x.id));
+  if(!ids.length)continue;
+  const kind=ids.some(x=>x.m.turn==='through')?'approach':'turns';
+  phases.push({id:g.id,groupIds:[g.id],movementIds:ids.map(x=>x.id),kind,protected:false});
+ }
  let turns=items.filter(x=>x.m.turn!=='through');for(let a of turns)phases.push({id:a.group+':'+a.id,groupIds:[a.group],movementIds:[a.id],kind:a.m.turn,protected:true,manualOnly:true});for(let i=0;i<turns.length;i++)for(let k=i+1;k<turns.length;k++){let a=turns[i],b=turns[k];if(!blocked(a.id,b.id))phases.push({id:'TURN:'+a.id+'+'+b.id,groupIds:[...new Set([a.group,b.group])],movementIds:[a.id,b.id],kind:'turn',protected:true,manualOnly:true})}
  }
  nodes.push({nodeId,phases,conflicts:pairs});}return nodes;
@@ -104,14 +133,27 @@ const walkAvailable=node=>pedestrianMode!=='none'&&crossingGeometry.some(l=>cros
 const nodePlan=node=>plan.find(n=>n.nodeId===node);
 const phaseFor=(node,id)=>nodePlan(node)?.phases.find(p=>p.id===id);
 const fixedEnabled=(node,p)=>fixedPhases[JSON.stringify([node,p.id])]??!p.manualOnly;
-function setPhaseEnabled(node,id,on){let p=phaseFor(node,id);if(!p)return false;let k=JSON.stringify([node,id]);if(!on){let remain=nodePlan(node).phases.filter(q=>q.id!==id&&fixedEnabled(node,q));if(!remain.length||p.movementIds.some(id=>!remain.some(q=>q.movementIds.includes(id))))return false;}fixedPhases[k]=!!on;return true}
+function setPhaseEnabled(node,id,on){let p=phaseFor(node,id);if(!p)return false;let k=JSON.stringify([node,id]);if(!on){let remain=nodePlan(node).phases.filter(q=>q.id!==id&&fixedEnabled(node,q));if(!remain.length||p.movementIds.some(id=>!remain.some(q=>q.movementIds.includes(id))))return false;}fixedPhases[k]=!!on;
+ if(on&&p.kind==='through'&&nodePlan(node).phases.some(q=>q.kind==='approach'&&q.movementIds.some(id=>p.movementIds.includes(id)))){
+  // Re-enabling a pair in a legacy plan retires its one-sided fallback.
+  planKey='';refreshPlan();
+ }
+ return true}
 const compatible=(node,a,b)=>a!==b&&nodePlan(node)?.conflicts.some(p=>(p.a===a&&p.b===b||p.a===b&&p.b===a)&&!p.conflict);
 const greenTime=(node,id)=>Math.max(id==='@walk'?7:5,Math.min(180,Number(timings[JSON.stringify([node,id])])||GREEN));
 function logPhase(node,kind,group=null){phaseEvents.push({time:Math.round(elapsed*10)/10,nodeId:node,kind,group});if(phaseEvents.length>10000)phaseEvents.shift()}
-function refreshPlan(initial=false){let key=JSON.stringify([j.signalGroups.map(g=>[g.id,g.enabled,g.movementIds]),j.movements.map(m=>[m.id,m.enabled]),j.lanes.map(l=>[l.id,l.enabled])]);if(key===planKey)return;planKey=key;let dims={width:2.55,length:12,height:3.4};for(let id of ['car','bus','truck','motorcycle','bicycle']){let c;try{c=settings.model?.(id)?.collider}catch{}if(c){dims.width=Math.max(dims.width,c.width);dims.length=Math.max(dims.length,c.length);dims.height=Math.max(dims.height,c.height)}}plan=phasePlan(j,dims);for(let n of plan){let first=n.phases[0]?.id;if(!first)continue;let p=phaseNodes.get(n.nodeId);if(!p)phaseNodes.set(n.nodeId,{stage:initial?'green':'red',active:initial?first:null,target:first,since:elapsed,clearSince:null,last:first,blocked:null});else if(!initial){p.stage='red';p.active=null;p.target=first;p.since=elapsed;p.clearSince=null;logPhase(n.nodeId,'topology-all-red')}}}
+function refreshPlan(initial=false){let key=JSON.stringify([j.signalGroups.map(g=>[g.id,g.enabled,g.movementIds]),j.movements.map(m=>[m.id,m.enabled]),j.lanes.map(l=>[l.id,l.enabled])]);if(key===planKey)return;planKey=key;let dims={width:2.55,length:12,height:3.4};for(let id of ['car','bus','truck','motorcycle','bicycle']){let c;try{c=settings.model?.(id)?.collider}catch{}if(c){dims.width=Math.max(dims.width,c.width);dims.length=Math.max(dims.length,c.length);dims.height=Math.max(dims.height,c.height)}}plan=phasePlan(j,dims,fixedPhases);for(let n of plan){let first=(n.phases.find(q=>fixedEnabled(n.nodeId,q))||n.phases[0])?.id;if(!first)continue;let p=phaseNodes.get(n.nodeId);if(!p)phaseNodes.set(n.nodeId,{stage:initial?'green':'red',active:initial?first:null,target:first,since:elapsed,clearSince:null,last:first,blocked:null});else if(!initial){p.stage='red';p.active=null;p.target=first;p.since=elapsed;p.clearSince=null;logPhase(n.nodeId,'topology-all-red')}}}
 refreshPlan(true);
 function phaseState(g,movementId){if(!g.enabled||!g.movementIds?.length)return 'off';let p=phaseNodes.get(g.nodeId),phase=phaseFor(g.nodeId,p?.active);return phase?.groupIds.includes(g.id)&&(!movementId||phase.movementIds.includes(movementId))&&(p.stage==='green'||p.stage==='yellow')?p.stage:'red'}
 function effectiveSignal(g,movementId){return phaseState(g,movementId)}
+// A turn-only green lights the arrow, never the main through lens. Keep
+// the aggregate state for safety checks and legacy groups without geometry.
+const movementById=new Map(j.movements.map(m=>[m.id,m]));
+function mainSignal(g,state=phaseState(g)){
+ if(state!=='green'&&state!=='yellow')return state;
+ const through=g.movementIds.filter(id=>movementById.get(id)?.turn==='through');
+ return !through.length||through.some(id=>phaseState(g,id)===state)?state:'red';
+}
 function clearReservations(){for(let [key] of reservations){let h=heldKey(key);if(!h){reservations.delete(key);continue}let g=j.signalGroups.find(g=>g.enabled&&g.movementIds?.includes(h.z.movementId));if(g&&phaseState(g,h.z.movementId)!=='green'&&!committed(h.a,h.z))reservations.delete(key)}}
 function phaseClearance(node,target){let h=heldZones(node).find(h=>committed(h.a,h.z));if(h)return {reason:'等待前一方向清空',holder:h.a.id};
  let v=agents.find(a=>a.metric!=='pedestrian'&&a.route.zones?.some(z=>z.nodeId===node&&a.progress+a.length/2>z.start+.05&&a.progress-a.length/2<z.end+.4));if(v)return {reason:'路口內車輛未清空',holder:v.id};
@@ -119,7 +161,15 @@ function phaseClearance(node,target){let h=heldZones(node).find(h=>committed(h.a
  if(target!==null&&target!=='@walk'){let crossings=crossingLinks(j).filter(l=>[...(crossSignalGroups.get(l.id)||[])].some(g=>g.enabled&&g.nodeId===node));let ped=agents.find(a=>a.metric==='pedestrian'&&crossings.some(l=>occupyingCrossing(a,l)));if(ped)return {reason:'等待行人清空',holder:ped.id,crossingId:crossings.find(l=>occupyingCrossing(ped,l))?.id??null};}return null}
 function nextGroup(gs,id,includeWalk=false){let node=gs[0]?.nodeId,ids=nodePlan(node)?.phases.filter(p=>fixedEnabled(node,p)).map(p=>p.id)||[];if(includeWalk&&walkScheduled(node))ids.push('@walk');let i=ids.indexOf(id);return ids[(i+1)%ids.length]??null}
 // Independent virtual detector sampling. Only detected requests reach the actuated selector.
-function detectorSample(node){let cfg=detectorConfig(node),d=detectors.get(node);if(!d){d={next:0,frames:[],calls:new Map,seen:new Map,observed:[],blocked:[],lastActive:elapsed};detectors.set(node,d)}if(elapsed+1e-6>=d.next){d.next=elapsed+.5;let ids=new Set,blocked=new Set,heads=new Map,measurements=[],downstreamCounts=new Map;let movements=nodePlan(node)?.phases.flatMap(p=>p.movementIds)||[];let byId=new Set(movements);for(let a of agents){if(a.fallen)continue;if(a.metric==='pedestrian'){let l=upcomingCrossing(a,cfg.pedRange);if(l&&pedestrianNodes(l).includes(node)&&pedestrianSignal(l)!=='off'){ids.add('ped:'+l.id);measurements.push({id:'ped:'+l.id,agent:a.id,eta:a.speed<.2?0:Math.max(0,Math.hypot(a.pose.x-(l.a.x+l.b.x)/2,a.pose.z-(l.a.z+l.b.z)/2)-(Math.hypot(l.a.x-l.b.x,l.a.z-l.b.z)/2))/Math.max(.3,a.speed),queued:a.speed<.2,wait:a.wait||0,ped:true});}continue}let z=a.route.zones?.find(z=>z.nodeId===node&&byId.has(z.movementId)&&!committed(a,z));if(!z)continue;let dist=approachFor(a,z)-a.progress;if(dist<-.5||dist<cfg.blind||dist>cfg.range)continue;let exitLane=j.movements.find(m=>m.id===z.movementId)?.toLane,needed=a.length+(behavior[a.type]?.gap||.55)+.5,downstream=agents.some(b=>b!==a&&b.metric!=='pedestrian'&&b.speed<.6&&b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=sp.start+Math.min(cfg.downstream,needed)&&b.progress<=sp.end+b.length/2));let lane=j.movements.find(m=>m.id===z.movementId)?.fromLane||z.movementId,old=heads.get(lane);if(!downstreamCounts.has(exitLane)){let count=0,occupied=0;for(let b of agents){if(b.metric==='pedestrian'||b===a)continue;if(b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=Math.min(sp.end,sp.start+cfg.downstream))){if(b.speed<.6)count++;occupied+=b.length+.5}}downstreamCounts.set(exitLane,{count,free:Math.max(0,cfg.downstream-occupied)})}let dc=downstreamCounts.get(exitLane);measurements.push({id:z.movementId,agent:a.id,lane,exitLane,dist,eta:a.speed<.6&&dist<3?0:Math.max(0,dist)/Math.max(1,a.speed),queued:a.speed<.6,wait:a.wait||0,downstream:dc.count,free:dc.free,length:needed});if(!old||dist<old.dist)heads.set(lane,{id:z.movementId,dist,downstream});}for(let h of heads.values()){ids.add(h.id);if(h.downstream)blocked.add(h.id)}let tick=Math.round(elapsed*10);let keep=id=>{let h=(settings.seed||417)^tick;for(let c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)/4294967296>=cfg.miss};d.frames.push({at:elapsed+cfg.delay,ids:[...ids].filter(keep),blocked:[...blocked],measurements:measurements.filter(m=>keep(m.id)),heads:[...heads.values()].map(h=>h.id).filter(keep)});}
+function detectorSample(node){let cfg=detectorConfig(node),d=detectors.get(node);if(!d){d={next:0,frames:[],calls:new Map,seen:new Map,observed:[],blocked:[],lastActive:elapsed};detectors.set(node,d)}if(elapsed+1e-6>=d.next){d.next=elapsed+.5;let ids=new Set,blocked=new Set,heads=new Map,measurements=[],downstreamCounts=new Map;let movements=nodePlan(node)?.phases.flatMap(p=>p.movementIds)||[];let byId=new Set(movements);for(let a of agents){if(a.fallen)continue;if(a.metric==='pedestrian'){let l=upcomingCrossing(a,cfg.pedRange);if(l&&pedestrianNodes(l).includes(node)&&pedestrianSignal(l)!=='off'){ids.add('ped:'+l.id);measurements.push({id:'ped:'+l.id,agent:a.id,eta:a.speed<.2?0:Math.max(0,Math.hypot(a.pose.x-(l.a.x+l.b.x)/2,a.pose.z-(l.a.z+l.b.z)/2)-(Math.hypot(l.a.x-l.b.x,l.a.z-l.b.z)/2))/Math.max(.3,a.speed),queued:a.speed<.2,wait:a.wait||0,ped:true});}continue}let z=a.route.zones?.find(z=>z.nodeId===node&&byId.has(z.movementId)&&!committed(a,z));if(!z)continue;let dist=approachFor(a,z)-a.progress;if(dist<-.5||dist<cfg.blind||dist>cfg.range)continue;let exitLane=j.movements.find(m=>m.id===z.movementId)?.toLane,needed=a.length+(behavior[a.type]?.gap||.55)+.5,downstream=agents.some(b=>b!==a&&b.metric!=='pedestrian'&&b.speed<.6&&b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=sp.start+Math.min(cfg.downstream,needed)&&b.progress<=sp.end+b.length/2));let lane=j.movements.find(m=>m.id===z.movementId)?.fromLane||z.movementId,old=heads.get(lane);if(!downstreamCounts.has(exitLane)){let count=0,occupied=0;for(let b of agents){if(b.metric==='pedestrian'||b===a)continue;if(b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=Math.min(sp.end,sp.start+cfg.downstream))){if(b.speed<.6)count++;occupied+=b.length+.5}}downstreamCounts.set(exitLane,{count,free:Math.max(0,cfg.downstream-occupied)})}let dc=downstreamCounts.get(exitLane);measurements.push({id:z.movementId,agent:a.id,lane,exitLane,dist,eta:a.speed<.6&&dist<3?0:Math.max(0,dist)/Math.max(1,a.speed),queued:a.speed<.6,wait:a.wait||0,downstream:dc.count,free:dc.free,length:needed});const h={id:z.movementId,dist,downstream};
+ // Several two-wheelers may wait abreast at one stop line. The closest
+ // bumper alone cannot identify all the leading movements in that case.
+ if(!old||dist<old.dist)heads.set(lane,h);
+ if(narrowType(a)&&dist<=.4){
+  if(old&&old.dist<=.4&&old.id!==h.id)heads.set(a,old.dist<=h.dist?h:old);
+ }
+ }
+ for(let h of heads.values()){ids.add(h.id);if(h.downstream)blocked.add(h.id)}let tick=Math.round(elapsed*10);let keep=id=>{let h=(settings.seed||417)^tick;for(let c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)/4294967296>=cfg.miss};d.frames.push({at:elapsed+cfg.delay,ids:[...ids].filter(keep),blocked:[...blocked],measurements:measurements.filter(m=>keep(m.id)),heads:[...heads.values()].map(h=>h.id).filter(keep)});}
 while(d.frames.length&&d.frames[0].at<=elapsed+1e-6){let f=d.frames.shift();d.observed=f.ids;d.blocked=f.blocked;d.measurements=f.measurements;d.heads=f.heads;for(let id of f.ids){if(!d.calls.has(id))d.calls.set(id,elapsed);d.seen.set(id,elapsed)}for(let [id,t] of d.seen)if(elapsed-t>Math.max(2,cfg.gap)){d.calls.delete(id);d.seen.delete(id)}}return d}
 function actuatedChoice(node,p){let cfg=detectorConfig(node),d=detectorSample(node),ps=nodePlan(node)?.phases||[],idsFor=q=>[...q.movementIds,...crossingGeometry.filter(l=>pedestrianNodes(l).includes(node)&&walkPhases(node,l).includes(q.id)).map(l=>'ped:'+l.id)],candidates=ps.concat(walkAvailable(node)?[{id:'@walk',movementIds:[]}]:[]).filter(q=>idsFor(q).some(id=>d.calls.has(id)&&!d.blocked.includes(id))),active=ps.find(q=>q.id===p.active),served=new Set(p.stage==='walk'?idsFor({id:'@walk',movementIds:[]}):active?idsFor(active):[]);let service=q=>idsFor(q).filter(id=>d.calls.has(id)&&!d.blocked.includes(id));let other=candidates.filter(q=>q.id!==p.active&&(p.stage!=='walk'||q.id!=='@walk')&&service(q).some(id=>!served.has(id)));let relevant=q=>service(q).filter(id=>!served.has(id)),oldest=q=>Math.min(...relevant(q).map(id=>d.calls.get(id)));let score=q=>{let age=elapsed-oldest(q);return (age>=cfg.maxWait?100000+age:age)+relevant(q).length*2};let choose=arr=>arr.slice().sort((a,b)=>score(b)-score(a)||b.movementIds.length-a.movementIds.length)[0]?.id??null;
 if(p.stage==='green'||p.stage==='walk'){let current=[...served].some(id=>d.observed.includes(id)&&!d.blocked.includes(id));if(current)d.lastActive=elapsed;let age=elapsed-p.since,min=p.stage==='walk'?7:cfg.minGreen,limit=p.stage==='walk'?Math.max(7,greenTime(node,'@walk')):cfg.maxGreen;if(age<min-1e-7)return p.stage==='walk'?'@walk':p.active;let next=choose(other);if(next&&(elapsed-d.lastActive>=cfg.gap||age>=limit||other.some(q=>elapsed-oldest(q)>=cfg.maxWait)))return next;if(!next&&elapsed-d.lastActive>=cfg.gap&&(cfg.rest==='red'||p.stage==='walk'))return null;return p.stage==='walk'?'@walk':p.active}if(p.stage==='red'){if(p.pendingSwitch&&p.target!=null){let q=candidates.find(q=>q.id===p.target);if(q)return p.target;}return choose(candidates)}return p.target}
@@ -151,26 +201,268 @@ function occupyingCrossing(a,l){let length=a.fallen?Math.max(a.length,a.height):
  for(let f of [q=>(q.x-l.a.x)*ux+(q.z-l.a.z)*uz,q=>len-(q.x-l.a.x)*ux-(q.z-l.a.z)*uz,q=>h-(q.x-l.a.x)*uz+(q.z-l.a.z)*ux,q=>h+(q.x-l.a.x)*uz-(q.z-l.a.z)*ux]){let out=[];for(let i=0;i<poly.length;i++){let a=poly[i],b=poly[(i+1)%poly.length],x=f(a),y=f(b);if(x>=0)out.push(a);if((x>=0)!==(y>=0))out.push(Area.lerp(a,b,x/(x-y)))}poly=out;if(!poly.length)return false}
  let proj=(q,a,b)=>Area.project(q,a,b),near=(q,a,b,margin)=>{let t=proj(q,a,b);return Math.abs((t.y||0)-p.y)<1.2&&Area.dist(q,t)<=margin},orient=(a,b,c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x),intersect=(a,b,c,d)=>{let x=orient(a,b,c),y=orient(a,b,d),u=orient(c,d,a),v=orient(c,d,b);return x*y<0&&u*v<0};
  return (j.roads||[]).some(road=>{if(['footway','pedestrian','path','steps','corridor'].includes(road.highway))return false;let a=road.a,b=road.b,margin=Math.max(0,(road.width||4)/2-.02);if(poly.some(q=>near(q,a,b,margin)))return true;for(let i=0;i<poly.length;i++){let c=poly[i],d=poly[(i+1)%poly.length];if([a,b].some(q=>Math.abs((q.y||0)-p.y)<1.2&&Area.dist(q,proj(q,c,d))<=margin))return true;if(intersect(a,b,c,d)&&Math.abs((proj(c,a,b).y||0)-p.y)<1.2)return true}return [a,b].some(q=>Math.abs((q.y||0)-p.y)<1.2&&Area.inside(q,poly))});}
-function upcomingCrossing(a,range=2){if(a.metric!=='pedestrian'||a.fallen)return null;let p=a.route.path,r=Math.max(a.width,a.length)/2+.05;for(let l of crossingGeometry){if(occupyingCrossing(a,l))continue;if(!crossingContains(a.pose,l,range+r))continue;if(a.areaWalk&&distance(a.pose,pose(p,a.progress))>Math.max(2,(a.route.corridorWidth||1.6)))continue;for(let d=0;d<=range+.1;d+=.2){let q=pose(p,Math.min(p.length,a.progress+d));if(crossingContains(q,l,.1)&&(!a.areaWalk||walkArea.onRoad(q)))return l}}return null}
+function upcomingCrossing(a,range=2){if(a.metric!=='pedestrian'||a.fallen)return null;
+ // On a connector the queue can turn before the road. Sense the waiting
+ // line along its path, independent of the current compass direction.
+ if(a.route.passages?.length){
+   let w=a.route.passages.find(w=>a.progress<=w.end);
+   if(!w||a.onCrosswalk)return null;
+   return a.progress+range>=w.stage?w.link:null;
+ }
+ let p=a.route.path,r=Math.max(a.width,a.length)/2+.05;for(let l of crossingGeometry){if(occupyingCrossing(a,l))continue;if(!crossingContains(a.pose,l,range+r))continue;if(a.areaWalk&&distance(a.pose,pose(p,a.progress))>Math.max(2,(a.route.corridorWidth||1.6)))continue;for(let d=0;d<=range+.1;d+=.2){let q=pose(p,Math.min(p.length,a.progress+d));if(crossingContains(q,l,.1)&&(!a.areaWalk||walkArea.onRoad(q)))return l}}return null}
 function pedHurry(a,l){return hurry&&l&&pedestrianSignal(l)==='red'&&(a.type==='adult'||a.type==='child')?Math.min(a.target*1.45,2.1):a.target}
 function setTiming(node,id,seconds){if(id!=='@walk'&&!phaseFor(node,id)||!Number.isFinite(+seconds))return false;timings[JSON.stringify([node,id])]=Math.max(id==='@walk'?7:5,Math.min(180,+seconds));return true}
 function setCycle(node,seconds){let n=nodePlan(node);if(!n||!Number.isFinite(+seconds))return false;let ps=n.phases.filter(p=>fixedEnabled(node,p)).map(p=>({id:p.id,min:5,overhead:5}));if(walkScheduled(node))ps.push({id:'@walk',min:7,overhead:2});let min=ps.reduce((a,p)=>a+p.min+p.overhead,0),max=ps.reduce((a,p)=>a+180+p.overhead,0);if(seconds<min||seconds>max||!ps.length)return false;let remaining=seconds-min,weights=ps.map(p=>Math.max(1,greenTime(node,p.id)-p.min));let values=ps.map(p=>p.min),active=ps.map((p,i)=>i);while(remaining>1e-6&&active.length){let sum=active.reduce((a,i)=>a+weights[i],0),used=0;for(let i of active){let add=Math.min(180-values[i],remaining*weights[i]/sum);values[i]+=add;used+=add}remaining-=used;active=active.filter(i=>values[i]<180-1e-6);if(used<1e-8)break}ps.forEach((p,i)=>setTiming(node,p.id,values[i]));return true}
 function scheduleEvent(e){if(pedestrianMode==='none'&&e.metric==='pedestrian')return false;let es=e.metric==='pedestrian'?j.pedestrianEntries:j.entryPoints;if(!['vehicle','bicycle','pedestrian'].includes(e.metric)||!es.some(x=>x.id===e.entryId)||!Number.isFinite(+e.start)||!Number.isFinite(+e.duration)||!Number.isFinite(+e.count)||+e.start<elapsed||+e.duration<.1||+e.count<1||+e.count>10000)return false;trafficEvents.push({id:trafficEvents.length+1,entryId:e.entryId,metric:e.metric,start:+e.start,duration:+e.duration,count:Math.floor(+e.count),released:0});return true}
 function getPlan(){return plan.map(n=>({...n,pedestrianConflicts:crossingGeometry.filter(l=>pedestrianNodes(l).includes(n.nodeId)).flatMap(l=>[...new Set(n.phases.flatMap(p=>p.movementIds))].map(id=>({crossingId:l.id,movementId:id,conflict:crossingPolicy(l,pedPolicies)==='dedicated'||movementCrossConflict(id,l),geometryConflict:movementCrossConflict(id,l),policy:crossingPolicy(l,pedPolicies)}))),phases:n.phases.map(p=>({...p,fixedEnabled:fixedEnabled(n.nodeId,p),green:greenTime(n.nodeId,p.id)})),walkAvailable:walkAvailable(n.nodeId),walkScheduled:walkScheduled(n.nodeId),walkGreen:Math.max(7,greenTime(n.nodeId,'@walk'))}))}
-function signalDiagnostics(){let groups=j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length),nodes=[...new Set(groups.map(g=>g.nodeId))];return nodes.map(nodeId=>{let gs=groups.filter(g=>g.nodeId===nodeId),states=gs.map(g=>effectiveSignal(g)),allRed=states.every(x=>x==='red'),holder=heldZone(nodeId),p=phaseNodes.get(nodeId),reason=!allRed?'通行時相':p?.stage==='walk'?'行人專用時相':p?.blocked?.reason||(p?.stage==='red'&&p.target===null&&signalMode==='manual'?'人工全紅保持':p?.stage==='red'&&p.target===null&&automaticModes.includes(signalMode)?'全紅待機（無可放行需求）':p?.stage==='red'?'正常全紅淨空':'等待前一方向清空');return {nodeId,allRed,seconds:allRed?elapsed-(allRedSince.get(nodeId)??elapsed):0,reason,mode:signalMode,strategy:strategyDiagnostics.get(nodeId)||null,detector:detectorConfig(nodeId),detected:detectors.get(nodeId)?.observed||[],detectedBlocked:detectors.get(nodeId)?.blocked||[],calls:[...(detectors.get(nodeId)?.calls||[])].map(([id,t])=>({id,wait:elapsed-t})),stage:p?.stage||'red',active:p?.active??null,target:p?.target??null,phaseSeconds:elapsed-(p?.since??elapsed),walkAvailable:walkAvailable(nodeId),phasePlan:nodePlan(nodeId)?.phases||[],activeMovements:phaseFor(nodeId,p?.active)?.movementIds||[],groups:gs.map((g,i)=>({id:g.id,state:states[i],movements:g.movementIds.filter(id=>phaseState(g,id)==='green'||phaseState(g,id)==='yellow'),waiting:agents.filter(a=>a.metric!=='pedestrian'&&a.speed<.2&&a.route.zones?.some(z=>g.movementIds.includes(z.movementId)&&a.progress<(z.stop??z.start))).length})),holder:holder?.a.id??p?.blocked?.holder??null,clearanceCrossing:p?.blocked?.crossingId??null,holderReason:holder?.a.blockReason||null,blockerId:holder?.a.blockerId??null,stalledSeconds:holderProgress.get(nodeId)?.id===holder?.a.id&&holder?elapsed-holderProgress.get(nodeId).since:0}})}
+function signalDiagnostics(){let groups=j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length),nodes=[...new Set(groups.map(g=>g.nodeId))];return nodes.map(nodeId=>{let gs=groups.filter(g=>g.nodeId===nodeId),states=gs.map(g=>effectiveSignal(g)),allRed=states.every(x=>x==='red'),holder=heldZone(nodeId),p=phaseNodes.get(nodeId),reason=!allRed?'通行時相':p?.stage==='walk'?'行人專用時相':p?.blocked?.reason||(p?.stage==='red'&&p.target===null&&signalMode==='manual'?'人工全紅保持':p?.stage==='red'&&p.target===null&&automaticModes.includes(signalMode)?'全紅待機（無可放行需求）':p?.stage==='red'?'正常全紅淨空':'等待前一方向清空');return {nodeId,allRed,seconds:allRed?elapsed-(allRedSince.get(nodeId)??elapsed):0,reason,mode:signalMode,strategy:strategyDiagnostics.get(nodeId)||null,detector:detectorConfig(nodeId),detected:detectors.get(nodeId)?.observed||[],detectedBlocked:detectors.get(nodeId)?.blocked||[],calls:[...(detectors.get(nodeId)?.calls||[])].map(([id,t])=>({id,wait:elapsed-t})),stage:p?.stage||'red',active:p?.active??null,target:p?.target??null,phaseSeconds:elapsed-(p?.since??elapsed),walkAvailable:walkAvailable(nodeId),phasePlan:nodePlan(nodeId)?.phases||[],activeMovements:phaseFor(nodeId,p?.active)?.movementIds||[],groups:gs.map((g,i)=>({id:g.id,state:states[i],main:mainSignal(g,states[i]),movements:g.movementIds.filter(id=>phaseState(g,id)==='green'||phaseState(g,id)==='yellow'),waiting:agents.filter(a=>a.metric!=='pedestrian'&&a.speed<.2&&a.route.zones?.some(z=>g.movementIds.includes(z.movementId)&&a.progress<(z.stop??z.start))).length})),holder:holder?.a.id??p?.blocked?.holder??null,clearanceCrossing:p?.blocked?.crossingId??null,holderReason:holder?.a.blockReason||null,blockerId:holder?.a.blockerId??null,stalledSeconds:holderProgress.get(nodeId)?.id===holder?.a.id&&holder?elapsed-holderProgress.get(nodeId).since:0}})}
 function countType(kind,id){vehicleCounts[kind][id]=(vehicleCounts[kind][id]||0)+1}
 function packing(a,neighbors,gate){let offset=a.lateral||0;if(!narrowType(a))return offset;let span=a.route.spans?.find(s=>a.progress>=s.start&&a.progress<=s.end),lane=span&&laneIndex.get(span.id);let width=lane?.width??a.route.minWidth??a.width+.2;let bound=Math.max(0,(width-a.width)/2-.10),base=agentPose(a,a.progress),remain=span?span.end-a.progress:0;let ahead=neighbors.some(b=>b.metric!=='pedestrian'&&Math.cos(b.pose.yaw-base.yaw)>.85&&Math.abs(b.pose.y-base.y)<1.2&&((b.pose.x-base.x)*Math.sin(base.yaw)+(b.pose.z-base.z)*Math.cos(base.yaw))>0&&((b.pose.x-base.x)*Math.sin(base.yaw)+(b.pose.z-base.z)*Math.cos(base.yaw))<Math.max(6,a.speed*1.5)&&Math.abs((b.pose.x-base.x)*Math.cos(base.yaw)-(b.pose.z-base.z)*Math.sin(base.yaw))<width/2+b.width/2&&b.speed<3);let congested=a.speed<3&&(ahead||(Number.isFinite(gate)&&gate-a.progress<12));let candidates=congested&&lane&&remain>Math.max(a.length,2)?packingOffsets(width,a.width):[0];let current=shiftPose(base,offset);let score=o=>{let q=shiftPose(base,o),gap=Infinity;for(let b of neighbors){let dx=b.pose.x-q.x,dz=b.pose.z-q.z,along=dx*Math.sin(q.yaw)+dz*Math.cos(q.yaw),lat=Math.abs(dx*Math.cos(q.yaw)-dz*Math.sin(q.yaw));if(Math.abs(b.pose.y-q.y)<1.2&&along>0&&lat<(a.width+b.width)/2+clearance(a,b))gap=Math.min(gap,along-(a.length+b.length)/2)}return Math.min(15,gap)-Math.abs(o-offset)*.3};let best=offset,bestScore=score(offset);for(let o of candidates){if(Math.abs(o)>bound+1e-6)continue;let n=Math.ceil(Math.abs(o-offset)/.08)||1;if(Array.from({length:n},(_,i)=>shiftPose(base,offset+(o-offset)*(i+1)/n)).some(q=>neighbors.some(b=>collides(a,q,b,b.pose,clearance(a,b)))))continue;let v=score(o);if((!congested&&o===0)||v>bestScore+.15){best=o;bestScore=v}}return clamp(offset+clamp(best-offset,-.065,.065),-bound,bound)}
 function type(metric){let r=rand();return metric==='pedestrian'?(Object.keys(pedMix).find(k=>{r-=pedMix[k];return r<=0})||'wheelchair'):metric==='bicycle'?'bicycle':Object.keys(vehicleMix).find(k=>{r-=vehicleMix[k];return r<=0})||'bus'}
 
+// Bidirectional walking tracks. A walker keeps its side through the curb and exit,
+// including the 90 degree sidewalk connectors generated by connectCrosswalks.
+function walkingTrack(candidate,planned,size,width,length){
+ const base=path(planned);
+ if(!candidate.crossings||!crossingGeometry.length)return {...candidate,path:base};
+ const links=crossingGeometry.filter(l=>base.seg.some(e=>{
+   const mid=Area.lerp(l.a,l.b,.5);
+   return distance(mid,Area.project(mid,e.a,e.b))<(l.width||2.5)/2&&Math.abs(mid.y-e.a.y)<1.2;
+ }));
+ if(!links.length)return {...candidate,path:base};
+ if(planned.length<2||base.length<.1)return {...candidate,path:base};
+ const posts=facilities.filter(b=>b.group.enabled||b.group.source?.startsWith('OSM'));
+ function clearCorner(q){
+   return walkArea.allowed(q,size)&&
+     !posts.some(f=>Math.abs(f.pose.y-q.y)<1.2&&distance(q,f.pose)<size+Math.hypot(f.width,f.length)/2+.055);
+ }
+ // Merge collinear map fragments first. Avoid offsetting short connector stubs twice.
+ const pts=[];
+ for(const point of planned){
+   if(pts.length&&distance(point,pts.at(-1))<.01)continue;
+   if(pts.length>=2&&distance(Area.project(pts.at(-1),pts.at(-2),point),pts.at(-1))<.015)pts.pop();
+   pts.push(point);
+ }
+ const edges=path(pts).seg;
+ const options=[.63,.52,.41,.27,.14,0,-.12,-.25,-.34,-.43,-.55,-.7,-.85,-1,-1.15,-1.3,-1.45];
+ const offsets=edges.map(e=>{
+   let dx=(e.b.x-e.a.x)/e.len,dz=(e.b.z-e.a.z)/e.len;
+   const mid=Area.lerp(e.a,e.b,.5),cross=links.find(l=>crossingContains(mid,l,0)&&walkArea.onRoad(mid));
+   const sidewalk=!cross&&!walkArea.onRoad(mid);
+   let at=(s,t)=>({...Area.lerp(e.a,e.b,t),x:e.a.x+dx*e.len*t+dz*s,z:e.a.z+dz*e.len*t-dx*s});
+   const offsets=sidewalk?[1.29,1.22,1.1,.95,.8,.63,...options.slice(1)]:options.slice(0,6);
+   let offset=offsets.find(s=>{
+     if(cross&&s>Math.max(0,(cross.width||2.5)/2-size-.035))return false;
+     let n=Math.ceil(e.len/.24);
+     for(let k=0;k<=n;k++){
+       let q=at(s,k/n);
+       if(!walkArea.allowed(q,size)||sidewalk&&Math.min(k,n-k)*e.len/n>.85&&pedOnRoad(q,size+.055))return false;
+       if(posts.some(b=>collides({width,length,height:1.7},{...q,yaw:Math.atan2(dx,dz)},b,b.pose,.07)))return false;
+     }
+     return true;
+   });
+   return {dx,dz,s:offset??0};
+ });
+ let points=[];
+ for(let i=0;i<pts.length;i++){
+   let u=offsets[i-1]||offsets[i],v=offsets[i]||u;
+   let q=pts[i],det=u.dx*v.dz-u.dz*v.dx;
+   let x=u.dz*u.s,z=-u.dx*u.s;
+   if(Math.abs(det)>.2){
+     let t=(v.s-x*v.dz+z*v.dx)/det;
+     x+=u.dx*t;z+=u.dz*t;
+   }
+   let corner={...q,x:q.x+x,z:q.z+z};
+   if((i===0||i===pts.length-1)&&candidate.buildingId)corner=q;
+   if(distance(corner,q)>2||!clearCorner(corner))corner=q;
+   points.push(corner);
+ }
+ // Where a narrow crossing shares a line with a wide sidewalk, taper on
+ // pavement instead of sending both curb queues down the same centreline.
+ if(pts.length===2&&!candidate.buildingId){
+   let e=edges[0],yaw=Math.atan2(e.b.x-e.a.x,e.b.z-e.a.z);
+   points=[shiftPose({...e.a,yaw},.63)];
+   for(let l of [...links].sort((a,b)=>distance(a.a,e.a)-distance(b.a,e.a))){
+     let d=[l.a,l.b].map(q=>Area.project(q,e.a,e.b).t*e.len).sort((a,b)=>a-b);
+     let offset=clamp((l.width||2.5)/2-size-.045,0,.63);
+     if(offset>=.63)continue;
+     for(let [t,o] of [[d[0]-1.6,.63],[d[0]-.28,offset],[d[1]+.28,offset],[d[1]+1.6,.63]]){
+       if(t>0&&t<e.len)points.push(shiftPose(pose(base,t),o));
+     }
+   }
+   points.push(shiftPose({...e.b,yaw},.63));
+ }
+ let track=path(points);
+ function valid(p){
+   return p.seg.every(e=>{
+     let n=Math.ceil(e.len/.15);
+     for(let k=0;k<=n;k++){
+       let p={...Area.lerp(e.a,e.b,k/n),yaw:Math.atan2(e.b.x-e.a.x,e.b.z-e.a.z)};
+       if(!walkArea.allowed(p,size)||posts.some(b=>collides({width,length,height:1.7},p,b,b.pose,.04)))return false;
+     }
+     return true;
+   });
+ }
+ if(!valid(track)){
+   // Preserve the original local bypass for an obstructed, unshiftable
+   // sidewalk rather than drawing a track through a pole.
+   if(!valid(base))return {...candidate,path:base};
+   track=base;
+ }
+ const passages=[];
+ for(const link of links){
+   let start=Infinity,end=-Infinity;
+   for(const e of track.seg){
+     let n=Math.ceil(e.len/.12);
+     for(let k=0;k<=n;k++){
+       let q=Area.lerp(e.a,e.b,k/n);
+       if(!crossingContains(q,link,.08)||!walkArea.onRoad(q))continue;
+       let d=e.start+e.len*k/n;start=Math.min(start,d);end=Math.max(end,d);
+     }
+   }
+   if(end-start<.4)continue;
+   let near=pose(track,start),far=pose(track,end);
+   // Full diagonal clearance, also when turning out of the crosswalk.
+   let stage=Math.max(0,start-Math.min(1.8,size+.46)),exit=Math.min(track.length,end+1.8);
+   if((link.width||2.5)<2.15)stage=Math.max(0,start-1.85);
+   let bend=track.seg.find(e=>e.start+e.len>=start&&e.start<end);
+   if(bend&&bend.start>.01&&start-bend.start<2.4){
+     stage=Math.max(0,bend.start-1.55);
+   }
+   let yaw=Math.atan2(far.x-near.x,far.z-near.z);
+   const samples=[];
+   for(let d=stage;d<exit;d+=.16)samples.push({d,q:pose(track,d)});
+   samples.push({d:exit,q:pose(track,exit)});
+   for(let e of track.seg){
+     if(e.start>stage&&e.start<exit){
+       samples.push({d:e.start,q:pose(track,e.start)},{d:e.start+.001,q:pose(track,e.start+.001)});
+     }
+   }
+   passages.push({link,start,end,stage,exit,yaw,samples});
+ }
+ return {...candidate,path:track,passages:passages.sort((a,b)=>a.start-b.start)};
+}
+
 const plannedPedPaths=new WeakMap();
-function add(e,metric){let routes=(metric==='pedestrian'?pedRoutes:vehicleRoutes).get(e.id)||[];if(!routes.length){unroutable++;return true}if(agents.length>=MAX_AGENTS)return false;let pool=e.buildingId?indoor.get(e.buildingId):null,returning=pool?.find(q=>q.ready<=elapsed);if(pool?.length&&!returning)return false;let pendingKey=e.id+':'+metric,id=returning?.agent.type||pendingTypes.get(pendingKey);if(!id){id=type(metric);pendingTypes.set(pendingKey,id);countType('attempted',id)}let [width,length,height,speed]=sizes[id],model=settings.model?.(id);if(model){width=model.collider.width;length=model.collider.length;height=model.collider.height}if(metric!=='pedestrian'){routes=routes.filter(r=>r.minWidth>=width+.1&&r.path.length>=length+1&&!vehicleBlocks({type:id,width,length,route:r}).some(b=>b.start<=length/2+.25&&b.end>=length/2));if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(metric==='pedestrian'){routes=routes.filter(r=>(r.corridorWidth||1.6)>=width+.04);if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}let route=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric));if(metric==='pedestrian'&&walkArea?.active){let feasible=null;for(let candidate of [route,...routes.filter(q=>q!==route)]){let size=Math.ceil((Math.max(width,length)/2+.025)*100)/100,cache=plannedPedPaths.get(candidate);if(!cache){cache=new Map;plannedPedPaths.set(candidate,cache)}if(!cache.has(size)){let planned=walkArea.route(candidate.path.points,size);cache.set(size,planned?.length>1?{...candidate,path:path(planned)}:null)}if(cache.get(size)){feasible=cache.get(size);break}}if(!feasible){unroutable++;pendingTypes.delete(pendingKey);return true}route=feasible}let a={id:returning?returning.agent.id:++serial,type:id,width:returning?.agent.width??width,length:returning?.agent.length??length,height:returning?.agent.height??height,target:speed,route,progress:Math.min(route.path.length,length/2),speed:0,wait:0,metric,entryId:e.id,areaWalk:metric==='pedestrian'&&!!walkArea?.active};if(metric==='pedestrian'&&!a.areaWalk)a.lateral=Math.min(0,Math.max(0,((route.corridorWidth||1.6)-width)/2-.06)-(route.path.baseOffset||0));let base=pose(route.path,a.progress),occupied=q=>agents.some(b=>collides(a,q,b,b.pose,clearance(a,b)))||facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));a.pose=shiftPose(base,a.lateral||0);if(a.areaWalk){let r=Math.max(a.width,a.length)/2+.025,options=e.buildingId?[0,-.22,.22]:[0,-.45,.45,-.9,.9,-1.35,1.35],found=false;for(let o of options){a.pose=shiftPose(base,o);if(!walkArea.allowed(a.pose,r)||!walkArea.segment(base,a.pose,r)||crossingGeometry.some(l=>occupyingCrossing(a,l)&&pedestrianSignal(l)==='red')||occupied(a.pose))continue;found=true;break}if(!found)return false}if(occupied(a.pose)){if(!narrowType(a))return false;let lane=laneIndex.get(route.spans?.[0]?.id),options=packingOffsets(lane?.width||route.minWidth||a.width+.2,a.width);let offset=options.find(o=>!occupied(shiftPose(base,o)));if(offset==null)return false;a.lateral=offset;a.pose=shiftPose(base,offset)}agents.push(a);if(returning){pool.splice(pool.indexOf(returning),1);indoorDeparted++}pendingTypes.delete(pendingKey);countType('spawned',id);spawned++;return true}
+function add(e,metric){let routes=(metric==='pedestrian'?pedRoutes:vehicleRoutes).get(e.id)||[];if(!routes.length){unroutable++;return true}if(agents.length>=MAX_AGENTS)return false;let pool=e.buildingId?indoor.get(e.buildingId):null,returning=pool?.find(q=>q.ready<=elapsed);if(pool?.length&&!returning)return false;let pendingKey=e.id+':'+metric,id=returning?.agent.type||pendingTypes.get(pendingKey);if(!id){id=type(metric);pendingTypes.set(pendingKey,id);countType('attempted',id)}let [width,length,height,speed]=sizes[id],model=settings.model?.(id);if(model){width=model.collider.width;length=model.collider.length;height=model.collider.height}if(metric!=='pedestrian'){routes=routes.filter(r=>r.minWidth>=width+.1&&r.path.length>=length+1&&!vehicleBlocks({type:id,width,length,route:r}).some(b=>b.start<=length/2+.25&&b.end>=length/2));if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(metric==='pedestrian'){routes=routes.filter(r=>(r.corridorWidth||1.6)>=width+.04);if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}let route=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric));if(metric==='pedestrian'&&walkArea?.active){let feasible=null;for(let candidate of [route,...routes.filter(q=>q!==route)]){let size=Math.ceil((Math.max(width,length)/2+.025)*100)/100,footprint=width+"x"+length,cache=plannedPedPaths.get(candidate);if(!cache){cache=new Map;plannedPedPaths.set(candidate,cache)}if(!cache.has(footprint)){let planned=walkArea.route(candidate.path.points,size);cache.set(footprint,planned?.length>1?walkingTrack(candidate,planned,size,width,length):null)}if(cache.get(footprint)){feasible=cache.get(footprint);break}}if(!feasible){unroutable++;pendingTypes.delete(pendingKey);return true}route=feasible}let a={id:returning?returning.agent.id:++serial,type:id,width:returning?.agent.width??width,length:returning?.agent.length??length,height:returning?.agent.height??height,target:speed,route,progress:Math.min(route.path.length,length/2),speed:0,wait:0,metric,entryId:e.id,areaWalk:metric==='pedestrian'&&!!walkArea?.active};if(metric==='pedestrian'&&!a.areaWalk)a.lateral=Math.min(0,Math.max(0,((route.corridorWidth||1.6)-width)/2-.06)-(route.path.baseOffset||0));let base=pose(route.path,a.progress),occupied=q=>agents.some(b=>collides(a,q,b,b.pose,clearance(a,b)))||facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));a.pose=shiftPose(base,a.lateral||0);if(a.areaWalk){let r=Math.max(a.width,a.length)/2+.025,options=route.passages?.length?[0]:e.buildingId?[0,-.22,.22]:[0,-.45,.45,-.9,.9,-1.35,1.35],found=false;for(let o of options){a.pose=shiftPose(base,o);if(!walkArea.allowed(a.pose,r)||!walkArea.segment(base,a.pose,r)||crossingGeometry.some(l=>occupyingCrossing(a,l)&&(route.passages?.length||pedestrianSignal(l)==='red'))||occupied(a.pose))continue;found=true;break}if(!found)return false}if(occupied(a.pose)){if(!narrowType(a))return false;let lane=laneIndex.get(route.spans?.[0]?.id),options=packingOffsets(lane?.width||route.minWidth||a.width+.2,a.width);let offset=options.find(o=>!occupied(shiftPose(base,o)));if(offset==null)return false;a.lateral=offset;a.pose=shiftPose(base,offset)}agents.push(a);if(returning){pool.splice(pool.indexOf(returning),1);indoorDeparted++}pendingTypes.delete(pendingKey);countType('spawned',id);spawned++;return true}
 // Conservative local pedestrian navigation: explicit area mask, physical footprint, bounded detour.
 const crossSignalGroups=new Map;function refreshCrossSignals(){crossSignalGroups.clear();for(let l of crossingGeometry){let candidates=new Map;for(let routes of vehicleRoutes.values())for(let r of routes)for(let cross of r.crosswalks||[]){if(cross.link.id!==l.id)continue;for(let z of r.zones||[]){let d=Math.min(Math.abs(cross.d-z.start),Math.abs(cross.d-z.end));if(d<=18){let old=candidates.get(z.nodeId)??Infinity;candidates.set(z.nodeId,Math.min(old,d))}}}// Fallback uses actual lane intersection, never mere distance to an arbitrary pole.
 for(let lane of j.lanes){let q=path(lane.points);if(!crossingDistances(q,[l]).length)continue;for(let n of [lane.from,lane.to]){let node=j.nodes?.find(x=>x.id===n);if(!node||!j.signalGroups.some(g=>g.nodeId===n))continue;let d=Math.hypot(node.x-(l.a.x+l.b.x)/2,node.z-(l.a.z+l.b.z)/2);if(d<=18)candidates.set(n,Math.min(d,candidates.get(n)??Infinity));}}let node=[...candidates].sort((a,b)=>a[1]-b[1])[0]?.[0];if(node!=null)crossSignalGroups.set(l.id,new Set(j.signalGroups.filter(g=>g.nodeId===node)))}}refreshCrossSignals();if(automaticModes.includes(signalMode))for(let [node,p] of phaseNodes)if(detectorConfig(node).rest==='red'){p.stage='red';p.active=null;p.target=null;p.clearSince=elapsed;p.since=elapsed}
  for(let e of settings.events||[])scheduleEvent(e);
-function pedestrianAreaStep(a,neighbors,dt){let p=a.pose,prevProgress=a.progress,r=Math.max(a.width,a.length)/2+.02,occupied=crossingGeometry.find(l=>occupyingCrossing(a,l)),committed=!!occupied;let route=a.route.path;
+// Keep clearance rights on the individual until its whole footprint leaves
+// the road. A conflicting reservation is acquired at the curb, never halfway.
+function followTrack(a,neighbors,dt){
+ const route=a.route.path;
+ const w=a.route.passages.find(t=>t.exit>a.progress+.001);
+ const radius=Math.hypot(a.width,a.length)/2;
+ const hold=(reason,b=null)=>{
+   a.speed=0;a.wait+=dt;wait+=dt;a.blockReason=reason;a.blockerId=b?.id??null;
+   a.waitingCrossing=w?.link.id??null;return true;
+ };
+ const entering=w&&a.progress+a.target*dt>=w.stage;
+ const active=entering&&a.walkPass===w;
+ const committed=active&&a.onCrosswalk;
+ const crossing=entering?w.link:null;
+ let speed=pedHurry(a,committed?crossing:null);
+ const clearOfRoad=w&&a.progress>w.end+radius+.14;
+ const red=entering&&!committed&&!clearOfRoad&&pedestrianSignal(crossing)==='red';
+ if(red){a.walkPass=null;return hold('行人號誌等待')}
+ if(entering&&!active&&!clearOfRoad){
+   if(w.exit>=route.length-.001&&occupyingCrossing({...a,pose:pose(route,route.length)},crossing))
+     return hold('穿越道出口空間不足');
+   // A vehicle already in the strip must finish crossing first. A vehicle
+   // still upstream is held by the normal vehicle crosswalk gate.
+   for(const b of agents){
+     if(a===b||Math.abs(b.pose.y-a.pose.y)>1.4)continue;
+     if(b.metric!=='pedestrian'){
+       if(vehicleBlocks(b).some(v=>v.ids.includes(crossing.crossingId||crossing.id)&&b.progress>=v.start&&b.progress<=v.end))
+         return hold('穿越等待（來車）',b);
+     }else if(!b.fallen&&b.walkPass?.link.id===crossing.id){
+       let other=b.walkPass,dir=Math.cos(w.yaw-other.yaw);
+       if(dir>.95){
+         if(distance(a.pose,b.pose)<(a.length+b.length)/2+.56)return hold('穿越道入口排隊',b);
+         continue;
+       }
+       let pa=pose(route,(w.start+w.end)/2),pb=pose(b.route.path,(other.start+other.end)/2);
+       let sep=Math.abs((pa.x-pb.x)*Math.cos(w.yaw)-(pa.z-pb.z)*Math.sin(w.yaw));
+       if(dir>-.95||sep<(a.width+b.width)/2+.12)return hold('穿越道會車等待',b);
+     }
+     if(distance(a.pose,b.pose)>w.exit-w.stage+b.length+1)continue;
+     if(w.samples.some(({q,d})=>d>=a.progress&&collides(a,q,b,b.pose,.08)))
+       return hold(b.metric==='pedestrian'?'穿越道出口等待':'穿越等待（來車）',b);
+   }
+   a.walkPass=w;a.onCrosswalk=false;
+ }
+ // An able-bodied follower matches a slower leader. Do not sprint into a
+ // wheelchair when the walk signal changes during clearance.
+ for(let b of neighbors){
+   if(b.metric!=='pedestrian'||b.fallen||Math.abs(a.pose.y-b.pose.y)>1.2)continue;
+   let dx=b.pose.x-a.pose.x,dz=b.pose.z-a.pose.z;
+   let gap=dx*Math.sin(a.pose.yaw)+dz*Math.cos(a.pose.yaw)-(a.length+b.length)/2;
+   if(b.entryId===a.entryId&&a.entryId!=null&&distance(a.pose,b.pose)<2.8){
+     // Comparing arc lengths around a bend keeps successive walkers separated
+     // while one body is rotated through 90 degrees and the other is not.
+     let nearest=Infinity,front=0;
+     for(const e of route.seg){
+       if(e.start>a.progress+4||e.start+e.len<a.progress-.5)continue;
+       let q=Area.project(b.pose,e.a,e.b),err=distance(q,b.pose);
+       if(err<nearest){nearest=err;front=e.start+e.len*q.t-a.progress}
+     }
+     if(nearest<.76&&front>0){
+       let spacing=(a.length+b.length)/2+.13;
+       if(route.seg.length>1&&route.seg.some(e=>e.start>0&&e.start>a.progress-.7))
+         spacing=Math.max(spacing,(a.length+b.width+b.length+a.width)/2+.12);
+       speed=Math.min(speed,Math.max(0,(front-spacing)*2.5));
+       if(front<spacing+1.2&&committed)speed=Math.min(speed,b.target);
+       continue;
+     }
+   }
+   if(gap<=0||gap>1.1||Math.cos(a.pose.yaw-b.pose.yaw)<.8)continue;
+   if(Math.abs(dx*Math.cos(a.pose.yaw)-dz*Math.sin(a.pose.yaw))>(a.width+b.width)/2+.1)continue;
+   speed=Math.min(speed,Math.max(0,b.speed+(gap-.3)*1.5));
+ }
+ let next=Math.min(route.length,a.progress+speed*dt);
+ if(next-a.progress<.001&&next<route.length-.001)return hold('行人排隊');
+ let q=pose(route,next);
+ const probes=[pose(route,(a.progress+next)/2),q];
+ for(let p of probes){
+   if(!walkArea.allowed(p,Math.max(a.width,a.length)/2+.02))return hold('區域邊界／無安全路徑');
+   // Exact rotated OBB at the curb, including the front corner of a wheelchair.
+   if(crossingGeometry.some(l=>(!committed||l.id!==crossing.id)&&crossingContains(p,l,radius)&&pedestrianSignal(l)==='red'&&occupyingCrossing({...a,pose:p},l)))return hold('行人號誌等待');
+   // Keep the exit open even if the other queue grows while this walker
+   // is en route. An approach must never cut in front of an admitted walker.
+   if(!committed){
+     const owner=neighbors.find(b=>{
+       let r=b.walkPass;
+       if(!r||b.fallen||a.entryId===b.entryId||a.walkPass&&b.id>a.id&&!b.onCrosswalk)return false;
+       if(distance(p,b.pose)>r.exit-b.progress+2)return false;
+       return r.samples.some(t=>t.d>b.progress&&t.d>=r.end-.4&&collides(a,p,b,t.q,.095));
+     });
+     if(owner)return hold('穿越道出口保留',owner);
+   }
+   let b=neighbors.find(b=>collides(a,p,b,b.pose,.045))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,p,b,b.pose,.03));
+   if(b)return hold(b.metric==='pedestrian'?'行人排隊':'障礙物／車輛避讓',b);
+ }
+ a.speed=(next-a.progress)/dt;a.progress=next;a.pose=q;a.waitingCrossing=null;
+ if(a.walkPass){
+   if(!a.onCrosswalk&&occupyingCrossing(a,a.walkPass.link))a.onCrosswalk=true;
+   if(next>=a.walkPass.exit-.001){a.walkPass=null;a.onCrosswalk=false}
+ }
+ return true;
+}
+
+function pedestrianAreaStep(a,neighbors,dt){
+ if(a.route.passages?.length)return followTrack(a,neighbors,dt);
+ let p=a.pose,prevProgress=a.progress,r=Math.max(a.width,a.length)/2+.02,occupied=crossingGeometry.find(l=>occupyingCrossing(a,l)),committed=!!occupied;let route=a.route.path;
+ if(occupied)a.committedLink=occupied.id;
+ if(!occupied&&a.committedLink!=null){
+   let previous=crossingGeometry.find(l=>l.id===a.committedLink);
+   if(previous&&crossingContains(p,previous,r)&&pedOnRoad(p,r)){occupied=previous;committed=true}
+   else a.committedLink=null;
+ }
  const waiting=upcomingCrossing(a,Math.max(.65,a.target*dt+r));if(!committed&&waiting&&pedestrianSignal(waiting)==='red'){a.speed=0;a.lateralV=0;a.detour=null;a.stagnant=0;a.blockReason='行人號誌等待';a.waitingCrossing=waiting.id;a.blockerId=null;a.wait+=dt;wait+=dt;return false}
- const permission=q=>{if(!pedOnRoad(q,r))return true;let links=crossingGeometry.filter(l=>crossingContains(q,l,r));return links.length>0&&links.some(l=>{if(committed&&l.id===occupied.id)return true;if(pedestrianSignal(l)==='red')return false;return !neighbors.some(b=>b.metric!=='pedestrian'&&b.speed>.5&&Math.abs(b.pose.y-q.y)<1.2&&Math.hypot(b.pose.x-q.x,b.pose.z-q.z)<Math.max(4,b.speed*2+b.length/2)&&((q.x-b.pose.x)*Math.sin(b.pose.yaw)+(q.z-b.pose.z)*Math.cos(b.pose.yaw))>0)})};
+ const permission=q=>{if(!committed&&crossingGeometry.some(l=>crossingContains(q,l,Math.hypot(a.width,a.length)/2)&&pedestrianSignal(l)==='red'&&occupyingCrossing({...a,pose:q},l)))return false;
+   if(!pedOnRoad(q,r))return true;let links=crossingGeometry.filter(l=>crossingContains(q,l,r));return links.length>0&&links.some(l=>{if(committed&&l.id===occupied.id)return true;if(pedestrianSignal(l)==='red')return false;return !neighbors.some(b=>b.metric!=='pedestrian'&&b.speed>.5&&Math.abs(b.pose.y-q.y)<1.2&&Math.hypot(b.pose.x-q.x,b.pose.z-q.z)<Math.max(4,b.speed*2+b.length/2)&&((q.x-b.pose.x)*Math.sin(b.pose.yaw)+(q.z-b.pose.z)*Math.cos(b.pose.yaw))>0)})};
  let blocker=null,reason='區域邊界／無安全路徑';const legal=q=>{if(!walkArea.allowed(q,r))return false;if(!permission(q)){reason=crossingGeometry.some(l=>crossingContains(q,l,r)&&pedestrianSignal(l)==='red'&&!committed)?'行人號誌等待':'穿越等待（來車）';return false}let hit=neighbors.find(b=>collides(a,q,b,b.pose,Math.min(.045,clearance(a,b))))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.03));if(hit){blocker=hit.id;reason=hit.metric==='pedestrian'?'行人壅塞':'障礙物／車輛避讓';return false}return true};
  const targetAt=d=>pose(route,Math.min(route.length,d)),orient=(q,from)=>({...q,yaw:Math.atan2(q.x-from.x,q.z-from.z)});let goal=targetAt(a.progress+Math.max(.55,a.target*.8));if(committed&&(a.stagnant||0)>1.2){for(let d=a.progress+.5;d<=Math.min(route.length,a.progress+30);d+=.25){let q=targetAt(d);if(!pedOnRoad(q,r)&&!crossingContains(q,occupied,r)){goal=q;break}}}let d=Area.dist(p,goal);if(d<.25){goal=targetAt(a.progress+1.1);d=Area.dist(p,goal)}
  // Existing waypoints are revalidated on each step, so a moving obstacle cannot be crossed.
@@ -184,13 +476,25 @@ function pedestrianAreaStep(a,neighbors,dt){let p=a.pose,prevProgress=a.progress
 function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode==='full'?2:1;elapsed+=dt;advancePhases();clearReservations();hour=(hour+dt/3600)%24;for(let [entries,metrics] of [[j.entryPoints,['vehicle','bicycle']],[j.pedestrianEntries,pedestrianMode==='none'?[]:['pedestrian']]])for(let e of entries)for(let metric of metrics){if(metric==='pedestrian'&&pedestrianMode==='crossing'&&!pedRoutes.get(e.id)?.length)continue;let key=e.id+':'+metric,rate=D.value(e,hour,day,metric,scenario),n=backlog.get(key)||0;let lambda=rate*dt/3600,prob=Math.exp(-lambda),u=arrivalRand(key),arrivals=0,cumulative=prob;while(u>cumulative&&arrivals<20){arrivals++;prob*=lambda/arrivals;cumulative+=prob}for(let event of trafficEvents){if(event.entryId!==e.id||event.metric!==metric||elapsed<event.start)continue;let desired=Math.min(event.count,Math.floor(event.count*Math.max(0,elapsed-event.start)/event.duration+1e-7));if(desired>event.released){if(!event.released)eventLog.push({id:event.id,time:elapsed,kind:'start'});arrivals+=desired-event.released;event.released=desired;if(desired===event.count)eventLog.push({id:event.id,time:elapsed,kind:'complete'})}}n+=arrivals;requested+=arrivals;if(arrivals){let q=performance[key]??={completed:0,stoppedSeconds:0,boundarySeconds:0};q.arrivals=(q.arrivals||0)+arrivals}if(n>0&&add(e,metric))n--;backlog.set(key,n)}
  // Spatial hash of all current poses; update cells as agents move. Conservative swept OBB checks.
  for(let [key,n] of backlog){let q=performance[key]??={completed:0,stoppedSeconds:0,boundarySeconds:0};q.boundarySeconds+=n*dt}for(let a of agents){let key=a.entryId+':'+a.metric,q=performance[key]??={completed:0,stoppedSeconds:0,boundarySeconds:0};if(a.speed<(a.metric==='pedestrian'?.2:5/3.6)){q.stoppedSeconds+=dt;if(a.metric!=='pedestrian'&&/出口空間不足|穿越道後空間不足|下游/.test(a.blockReason||''))q.spillbackSeconds=(q.spillbackSeconds||0)+dt}}
- let pedRequests=new Map;for(let b of agents){if(b.metric!=='pedestrian'||b.fallen)continue;let l=upcomingCrossing(b,1.5);if(l&&pedestrianSignal(l)==='green'){if(!pedRequests.has(l.id))pedRequests.set(l.id,b)}}
+ let pedRequests=new Map;for(let b of agents){if(b.metric!=='pedestrian'||b.fallen)continue;let l=upcomingCrossing(b,1.5);if(l&&(pedestrianSignal(l)==='green'||b.walkPass?.link===l&&pedestrianSignal(l)==='off')){if(!pedRequests.has(l.id))pedRequests.set(l.id,b)}}
  let grid=new Map,cell=12,key=(p)=>Math.floor(p.x/cell)+','+Math.floor(p.z/cell);function put(a){let k=key(a.pose);if(!grid.has(k))grid.set(k,new Set);grid.get(k).add(a)}agents.forEach(put);function near(p){let out=new Set,x=Math.floor(p.x/cell),z=Math.floor(p.z/cell);for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++)for(let a of grid.get((x+i)+','+(z+k))||[])out.add(a);return out}
  for(let a of [...agents].sort((a,b)=>b.progress-a.progress||a.id-b.id)){if(a.fallen){grid.get(key(a.pose))?.delete(a);advanceFall(a,dt);put(a);continue}a.blockReason=null;a.blockerId=null;let p=a.pose,neighbors=[...near(p)].filter(b=>b!==a);if(a.areaWalk){grid.get(key(p))?.delete(a);pedestrianAreaStep(a,neighbors,dt);put(a);continue}considerLaneChange(a,neighbors);let gap=Infinity,lead=0;for(let b of neighbors){let dx=b.pose.x-p.x,dz=b.pose.z-p.z,along=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),lat=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));if(Math.abs(b.pose.y-p.y)<1.5&&(b.metric==='pedestrian'||Math.cos(b.pose.yaw-p.yaw)>.7)&&along>0&&lat<(a.width+b.width)/2+clearance(a,b)&&along<gap+(a.length+b.length)/2){gap=Math.max(.05,along-(a.length+b.length)/2);lead=b.speed}}// Movement reservations retain whole-node exclusion unless the two movements are certified compatible.
  let gate=Infinity,insideCrossing=false;if(a.metric==='pedestrian'&&!a.areaWalk){for(let l of crossingGeometry){if(pedestrianSignal(l)!=='red'||occupyingCrossing(a,l))continue;for(let d=a.progress;d<=Math.min(terminal(a),a.progress+Math.max(2,a.speed*dt+1));d+=.1){if(crossingContains(agentPose(a,d),l,Math.max(a.width,a.length)/2+.05)){gate=Math.min(gate,Math.max(a.progress,d-.2));a.blockReason='行人紅燈';break}}}}if(a.metric!=='pedestrian')for(let cross of vehicleBlocks(a)){if(a.progress>cross.end+.001)continue;if(a.progress>=cross.start){insideCrossing=true;continue}let stop=Math.max(0,cross.start-.25),d=stop-a.progress;if(d>Math.max(20,a.speed*a.speed/6+6))break;let end=Math.min(terminal(a),cross.end+Math.max(.6,(behavior[a.type]?.gap||.55)+.5)),obstacle=null;let occupied=agents.find(b=>b!==a&&b.metric==='pedestrian'&&crossingGeometry.some(l=>cross.ids.includes(l.crossingId||l.id)&&(occupyingCrossing(b,l)||pedRequests.get(l.id)===b)));if(occupied)obstacle=occupied;for(let t=Math.max(a.progress,stop);t<=end+.001&&!obstacle;t+=.25){let q=shiftPose(agentPose(a,Math.min(t,end)),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,.12))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02))}if(!obstacle){let q=shiftPose(agentPose(a,end),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,.12))}if(obstacle){gate=Math.min(gate,Math.max(a.progress,stop));a.blockReason=obstacle.metric==='pedestrian'?'行人穿越':'穿越道後空間不足';a.blockerId=obstacle.id;yieldSteps++;break}}
  if(a.metric!=='pedestrian')for(let z of a.route.zones||[]){let approach=approachFor(a,z),clear=clearanceEnd(a,z);if(a.progress>clear){if(reservations.get(reservationKey(z))===a.id)reservations.delete(reservationKey(z));continue}let d=approach-a.progress;let group=j.signalGroups.find(g=>g.enabled&&g.movementIds?.includes(z.movementId)),red=group?effectiveSignal(group,z.movementId)!=='green':enabledGroups(z.nodeId).length>0;if(reservations.get(reservationKey(z))===a.id){if(red&&!committed(a,z)){reservations.delete(reservationKey(z))}else continue;}if(gate<approach-1e-6)break;if(red){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='紅燈';yieldSteps++;break}if(d>Math.max(2,a.speed*dt+1)){gate=Math.min(gate,Math.max(a.progress,approach));break;}let circulating=z.roundaboutEntry&&agents.some(b=>b!==a&&b.metric!=='pedestrian'&&!b.fallen&&b.route.zones?.some(q=>q.nodeId===z.nodeId&&q.roundaboutThrough&&q.start-b.progress<Math.max(6,b.speed*2)&&q.end+b.length/2>b.progress));if(circulating){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='圓環讓行';yieldSteps++;break}let owner=heldZones(z.nodeId).find(h=>h.a!==a&&(!group||!compatible(z.nodeId,z.movementId,h.z.movementId)))?.a.id;if(owner!=null){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='路口預約等待';a.blockerId=owner;yieldSteps++;break}
  let obstacle=null;const end=Math.min(terminal(a),clear+.6),start=Math.max(a.progress,approach); // validate the complete swept path, not only a single exit sample
- for(let t=start;t<=end+.001&&!obstacle;t+=.35){let q=agentPose(a,Math.min(t,end));obstacle=[...near(q)].find(b=>b!==a&&b.metric!=='pedestrian'&&collides(a,q,b,b.pose,.12))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));}if(!obstacle){let q=agentPose(a,end);obstacle=[...near(q)].find(b=>b!==a&&b.metric!=='pedestrian'&&collides(a,q,b,b.pose,.12));}
+ for(let t=start;t<=end+.001&&!obstacle;t+=.35){let q=agentPose(a,Math.min(t,end));
+ // A two-wheeler can leave a side-by-side queue at its actual
+ // packing clearance. Keep the full sweep buffer for turns and exits.
+ const packed=t<z.start&&narrowType(a);
+ function approachGap(b){
+   if(!packed||!narrowType(b)||b.speed>=.2||Math.cos(q.yaw-b.pose.yaw)<.99999)return .12;
+   let offset=(q.x-b.pose.x)*Math.cos(q.yaw)-(q.z-b.pose.z)*Math.sin(q.yaw);
+   let required=(a.width+b.width)/2+clearance(a,b);
+   // Both the current lateral position and the centred position must fit,
+   // with the neighbour staying on the same side throughout the merge.
+   return Math.abs(offset)>=required&&(offset+(a.lateral||0))*Math.sign(offset)>=required?clearance(a,b):.12;
+ }
+ obstacle=[...near(q)].find(b=>b!==a&&b.metric!=='pedestrian'&&collides(a,q,b,b.pose,approachGap(b)))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));}if(!obstacle){let q=agentPose(a,end);obstacle=[...near(q)].find(b=>b!==a&&b.metric!=='pedestrian'&&collides(a,q,b,b.pose,.12));}
  if(!obstacle)reservations.set(reservationKey(z),a.id);else {gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason=obstacle.metric==='facility'?'設施阻擋轉彎':'轉彎／出口空間不足';a.blockerId=obstacle.id;yieldSteps++;break}}
  let social=a.metric==='pedestrian'?socialForce(a,neighbors,dt):null,lateral=(social&&gate<=a.progress+.02?(a.lateral||0):social?.offset)??(insideCrossing?(a.lateral||0):packing(a,neighbors,gate)),baseTarget=a.metric==='pedestrian'?Math.min(pedHurry(a,crossingGeometry.find(l=>occupyingCrossing(a,l))), (social?.target??a.target)*(pedHurry(a,crossingGeometry.find(l=>occupyingCrossing(a,l)))/Math.max(.1,a.target))):social?.target??a.target,target=Number.isFinite(gate)?Math.max(.1,Math.min(baseTarget,Math.sqrt(Math.max(0,2*3*(gate-a.progress))))):baseTarget,accel=(behavior[a.type]||behavior.car).a,acc=idm(a.type,a.speed,target,gap,lead),speed=clamp(a.speed+clamp(acc,-6,accel)*dt,0,target),next=Math.max(a.progress,Math.min(terminal(a),gate,a.progress+speed*dt)),np=shiftPose(agentPose(a,next),lateral);let bad=false,contact=null;for(let k=1,steps=Math.max(1,Math.ceil(Math.max(next-a.progress,Math.abs(lateral-(a.lateral||0)))/.12));k<=steps;k++){let q=k===steps?np:shiftPose(agentPose(a,a.progress+(next-a.progress)*k/steps),(a.lateral||0)+(lateral-(a.lateral||0))*k/steps);let hit=neighbors.find(b=>collides(a,q,b,b.pose))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));if(hit){bad=true;a.blockerId=hit.id;a.blockReason=hit.metric==='facility'?'設施碰撞':hit.metric==='pedestrian'?'行人避碰':'個體碰撞';if(a.metric!=='pedestrian'&&!contact){let real=neighbors.find(b=>b.metric==='pedestrian'&&!b.fallen&&collides(a,q,b,b.pose,0));if(real)contact=real}if(!contact&&hit.metric!=='pedestrian')break}}if(!bad){grid.get(key(p))?.delete(a);a.progress=next;a.pose=np;a.lateral=lateral;if(social)a.lateralV=gate<=a.progress+.02?0:social.vel;a.speed=next>=gate-1e-6?0:speed;put(a)}else{if(contact&&speed>1.5&&next>a.progress){fall(contact,{pose:p,speed});incidents++}a.speed=0;blocked++}if(a.speed<.2){if(insideCrossing)a.blockReason='穿越道內受阻：'+(a.blockReason||'前方安全空間不足');a.blockReason??=Number.isFinite(gap)?'前車等待':'低速／起步';a.wait+=dt;wait+=dt}}
  agents=agents.filter(a=>{if(!a.fallen&&a.progress>=terminal(a)-.001&&(!a.areaWalk||Area.dist(a.pose,pose(a.route.path,a.route.path.length))<.19)){if(a.route.buildingId&&indoor.has(a.route.buildingId)){indoor.get(a.route.buildingId).push({agent:a,ready:elapsed+30+rand()*90});indoorEntered++}done++;let k=a.entryId+':'+a.metric; (performance[k]??={completed:0,stoppedSeconds:0,boundarySeconds:0}).completed++;let history=completedByEntry.get(k)||[];history.push(elapsed);while(history.length&&history[0]<elapsed-300)history.shift();completedByEntry.set(k,history);for(let [k,v] of reservations)if(v===a.id)reservations.delete(k);return false}return true});for(let [node] of holderProgress)if(!heldZone(node))holderProgress.delete(node);for(let node of new Set([...reservations.keys()].map(k=>JSON.parse(k)[0]))){let h=heldZone(node);if(!h){holderProgress.delete(node);continue}let old=holderProgress.get(node);if(!old||old.id!==h.a.id||Math.abs(h.a.progress-old.progress)>.20)holderProgress.set(node,{id:h.a.id,progress:h.a.progress,since:elapsed});}for(let [node] of phaseNodes){let allRed=enabledGroups(node).every(g=>effectiveSignal(g)==='red');if(allRed){if(!allRedSince.has(node))allRedSince.set(node,elapsed)}else allRedSince.delete(node)}}
@@ -199,6 +503,6 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
  function refreshStopLine(sl){for(let a of agents){let changed=false;let zones=(a.route.zones||[]).map(z=>{if(z.stopLineId!==sl.id||!Number.isFinite(z.baseStop))return z;let next=z.baseStop-(sl.upstream||0);if(a.progress+a.length/2+.3<next&&a.progress+a.length/2+.3<z.stop){changed=true;return {...z,stop:next}}return z});if(changed)a.route={...a.route,zones}}alternativeCache.clear();vehicleRoutes=routeNetwork(j);refreshCrossSignals();}
  function evaluation(){let rows=Object.entries(performance).map(([id,x])=>({id,metric:id.split(':').at(-1),arrivals:x.arrivals||0,completed:x.completed||0,delay:(x.stoppedSeconds||0)+(x.boundarySeconds||0),boundary:x.boundarySeconds||0,spillback:x.spillbackSeconds||0}));let aggregate=rs=>({arrivals:rs.reduce((s,r)=>s+r.arrivals,0),completed:rs.reduce((s,r)=>s+r.completed,0),delay:rs.reduce((s,r)=>s+r.delay,0),boundary:rs.reduce((s,r)=>s+r.boundary,0),spillback:rs.reduce((s,r)=>s+r.spillback,0)}),vehicle=aggregate(rows.filter(r=>r.metric!=='pedestrian')),pedestrian=aggregate(rows.filter(r=>r.metric==='pedestrian')),d=rows.filter(r=>r.arrivals>0).map(r=>r.delay/r.arrivals),fairness=d.length?Math.max(...d)-Math.min(...d):0;let out={elapsed,vehicle,pedestrian,fairness,unfinished:Math.max(requested-done,agents.length+[...backlog.values()].reduce((n,x)=>n+x,0)),rejected:unroutable,rows,incidents,unit:'agent seconds; stopped threshold vehicles 5 km/h, pedestrians 0.2 m/s; disparity of per-arrival stopped+boundary time'};let base=baseline?.result?.evaluation;if(base&&Math.abs(base.elapsed-elapsed)<.11){let ratio=(a,b,sign)=>b>0?sign*(a-b)/b:null;out.relative={vehicleDelay:ratio(vehicle.delay,base.vehicle.delay,-1),vehicleThroughput:ratio(vehicle.completed,base.vehicle.completed,1),pedestrianDelay:ratio(pedestrian.delay,base.pedestrian.delay,-1),pedestrianThroughput:ratio(pedestrian.completed,base.pedestrian.completed,1),fairness:ratio(fairness,base.fairness,-1),boundary:ratio(vehicle.boundary+pedestrian.boundary,base.vehicle.boundary+base.pedestrian.boundary,-1),spillback:ratio(vehicle.spillback,base.vehicle.spillback,-1),provisional:true};let values=Object.entries(out.relative).filter(([k,v])=>typeof v==='number'&&Number.isFinite(v)).map(([k,v])=>v);out.score=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;out.scoreCoverage=values.length+'/7';out.scoreMethod='Equal weight mean of defined relative improvements; not a calibrated reward';}return out}
 function stats(){return {pedestrianMode,hour,day,elapsed,indoorEntered,indoorDeparted,indoorPopulation:[...indoor.values()].reduce((n,p)=>n+p.length,0),vehicleCounts:JSON.parse(JSON.stringify(vehicleCounts)),blockReasons:agents.filter(a=>a.speed<.2&&!a.fallen).reduce((m,a)=>(m[a.blockReason||'低速／起步']=(m[a.blockReason||'低速／起步']||0)+1,m),{}),signals:signalDiagnostics(),packed:agents.filter(a=>narrowType(a)&&Math.abs(a.lateral||0)>.06).length,geometryMode:settings.geometryMode||'simplified',laneChanges,meanCompletedPerHour:elapsed?done*3600/elapsed:0,meanActiveSpeed:agents.length?agents.reduce((n,a)=>n+a.speed,0)/agents.length:0,active:agents.length,done,spawned,requested,unroutable,unfit,yieldSteps,reservedNodes:new Set([...reservations.keys()].map(k=>JSON.parse(k)[0])).size,reservationCount:reservations.size,pedestrianActive:agents.filter(a=>a.metric==='pedestrian').length,fallen:agents.filter(a=>a.fallen).length,incidents,signalGroups:j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length).length,queued:[...backlog.values()].reduce((n,x)=>n+x,0),waitingSeconds:wait,blockedSteps:blocked,routableEntries:[...vehicleRoutes.values()].filter(x=>x.length).length,walkableEntries:[...pedRoutes.values()].filter(x=>x.length).length}}
- return {step,stats,evaluation,aiObservation,aiRequest,setBaseline(v){baseline=v},setStrategy,strategyConfig:()=>({...strategySettings}),roadStats,refreshStopLine,setPhaseEnabled,setDetector,detectorConfig,setPedPolicy,setHurry(v){hurry=!!v},setSignalMode,requestSignal,setTiming,setCycle,scheduleEvent,pedestrianSignal,pedestrianStatus,getPlan,get trafficEvents(){return trafficEvents.map(e=>({...e}))},movementState(g,id){return phaseState(g,id)},setVehicleMix(v){vehicleMix=normalizeMix(v)},setPedMix(v){pedMix=normalizePedMix(v)},exportControl(){return {schemaVersion:4,pedestrianMode,strategy:{...strategySettings},strategyDiagnostics:[...strategyDiagnostics].map(([nodeId,v])=>({nodeId,...v})),strategyLog:strategyLog.slice(),evaluation:evaluation(),mode:signalMode,usedModes:[...usedModes],detectors:JSON.parse(JSON.stringify(detectorSettings)),pedPolicies:{...pedPolicies},fixedPhases:{...fixedPhases},hurry,seed:settings.seed??417,startHour:settings.hour??7.5,day,scenario,elapsed,units:{time:'s',distance:'m',flow:'agents/h'},vehicleMix:{...vehicleMix},pedMix:{...pedMix},phases:getPlan(),pedestrianSignals:crossingLinks(j).map(pedestrianStatus),timings:{...timings},events:trafficEvents.map(e=>({...e})),eventLog:eventLog.slice(),phaseLog:phaseEvents.slice(),performance:JSON.parse(JSON.stringify(performance)),stats:stats(),baseline}},get signalMode(){return signalMode},get phaseEvents(){return phaseEvents.map(e=>({...e}))},get indoor(){return indoor},get agents(){return agents},get routes(){return vehicleRoutes},get pedestrianRoutes(){return pedRoutes},signalState(g){return effectiveSignal(g)},setScenario(v){scenario=v},setDay(v){day=v},rebuildRoutes(){alternativeCache.clear();pedConflictCache.clear();vehicleRoutes=routeNetwork(j);pedRoutes=modePedestrianNetwork(j,pedestrianMode);refreshCrossSignals()}}}
+ return {step,stats,evaluation,aiObservation,aiRequest,setBaseline(v){baseline=v},setStrategy,strategyConfig:()=>({...strategySettings}),roadStats,refreshStopLine,setPhaseEnabled,setDetector,detectorConfig,setPedPolicy,setHurry(v){hurry=!!v},setSignalMode,requestSignal,setTiming,setCycle,scheduleEvent,pedestrianSignal,pedestrianStatus,getPlan,get trafficEvents(){return trafficEvents.map(e=>({...e}))},movementState(g,id){return phaseState(g,id)},setVehicleMix(v){vehicleMix=normalizeMix(v)},setPedMix(v){pedMix=normalizePedMix(v)},exportControl(){return {schemaVersion:4,pedestrianMode,strategy:{...strategySettings},strategyDiagnostics:[...strategyDiagnostics].map(([nodeId,v])=>({nodeId,...v})),strategyLog:strategyLog.slice(),evaluation:evaluation(),mode:signalMode,usedModes:[...usedModes],detectors:JSON.parse(JSON.stringify(detectorSettings)),pedPolicies:{...pedPolicies},fixedPhases:{...fixedPhases},hurry,seed:settings.seed??417,startHour:settings.hour??7.5,day,scenario,elapsed,units:{time:'s',distance:'m',flow:'agents/h'},vehicleMix:{...vehicleMix},pedMix:{...pedMix},phases:getPlan(),pedestrianSignals:crossingLinks(j).map(pedestrianStatus),timings:{...timings},events:trafficEvents.map(e=>({...e})),eventLog:eventLog.slice(),phaseLog:phaseEvents.slice(),performance:JSON.parse(JSON.stringify(performance)),stats:stats(),baseline}},get signalMode(){return signalMode},get phaseEvents(){return phaseEvents.map(e=>({...e}))},get indoor(){return indoor},get agents(){return agents},get routes(){return vehicleRoutes},get pedestrianRoutes(){return pedRoutes},signalState(g){return effectiveSignal(g)},mainSignal,setScenario(v){scenario=v},setDay(v){day=v},rebuildRoutes(){alternativeCache.clear();pedConflictCache.clear();vehicleRoutes=routeNetwork(j);pedRoutes=modePedestrianNetwork(j,pedestrianMode);refreshCrossSignals()}}}
 const api={create,crossingRoutes,phasePlan,normalizeStrategy,pressureScores,predictivePlan,normalizeMix,normalizePedMix,normalizeDetector,crossingPolicy,packingOffsets,exitPose,terminal,routeNetwork,pedestrianNetwork,odWeights,pose,path,DT,sizes,signalState,fall,advanceFall,crossingDistances,crossingBlocks,desiredGap,idm,clearance,socialForce,behavior,mobilDecision,laneNeighbors,crossingLinks};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PBFJunctionSimulation=api;
 })(globalThis);
