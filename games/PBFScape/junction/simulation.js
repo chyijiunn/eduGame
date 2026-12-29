@@ -17,7 +17,18 @@ function crossingPolicy(l,overrides={}){let v=overrides[l.crossingId||l.id];if([
 function crossingBlocks(route,crossings,a,width=a.width){let p=route.path,intervals=[],segments=[...p.seg];if(!route.local&&route.exitId!=null&&segments.length){let x=pose(p,p.length),y=exitPose(p,p.length+a.length/2+.05);segments.push({a:x,b:y,len:a.length/2+.05,start:p.length})}for(let l of crossings){let dx=l.b.x-l.a.x,dz=l.b.z-l.a.z,len=Math.hypot(dx,dz);if(len<.01)continue;let cx=(l.a.x+l.b.x)/2,cz=(l.a.z+l.b.z)/2,cy=(l.a.y+l.b.y)/2,ux=dx/len,uz=dz/len,hw=(l.width||2.5)/2;for(let e of segments){if(Math.min(e.a.y,e.b.y)>cy+1.2||Math.max(e.a.y,e.b.y)<cy-1.2)continue;let vx=e.b.x-e.a.x,vz=e.b.z-e.a.z,vl=Math.hypot(vx,vz);if(vl<.001)continue;let tx=vx/vl,tz=vz/vl,lo=0,hi=1;for(let [ax,az] of [[ux,uz],[-uz,ux],[tx,tz],[-tz,tx]]){let r=Math.abs(ax*ux+az*uz)*len/2+Math.abs(-ax*uz+az*ux)*hw+Math.abs(ax*tx+az*tz)*a.length/2+Math.abs(-ax*tz+az*tx)*width/2+.12,base=(e.a.x-cx)*ax+(e.a.z-cz)*az,d=vx*ax+vz*az;if(Math.abs(d)<1e-9){if(Math.abs(base)>r){lo=1;hi=0;break}}else{let t=(-r-base)/d,u=(r-base)/d;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));if(lo>hi)break}}if(lo<=hi)intervals.push({start:e.start+lo*e.len,end:e.start+hi*e.len,ids:[l.crossingId||l.id]})}}let out=[];for(let x of intervals.sort((a,b)=>a.start-b.start)){let last=out.at(-1);if(last&&x.start<=last.end+.6+(behavior[a.type]?.gap||.55)){last.end=Math.max(last.end,x.end);last.ids=[...new Set([...last.ids,...x.ids])]}else out.push(x)}return out}
 function routeNetwork(j){let lanes=new Map(j.lanes.filter(l=>l.enabled!==false).map(l=>[l.id,l])),adj=new Map;for(let m of j.movements){if(!adj.has(m.fromLane))adj.set(m.fromLane,[]);adj.get(m.fromLane).push(m)}let routes=new Map;for(let e of j.entryPoints){let list=[];for(let dest of j.exitPoints){if(e.roadCode!=null&&dest.roadCode===e.roadCode||e.roadCode==null&&e.roadId!=null&&e.roadId===dest.roadId)continue;let targets=new Set(dest.laneIds||[]),seen=new Set(e.laneIds||[]),q=(e.laneIds||[]).filter(id=>lanes.has(id)).map(id=>({id,ids:[id],moves:[]})),found=null;for(let i=0;i<q.length;i++){let a=q[i];if(targets.has(a.id)){found=a;break}for(let m of adj.get(a.id)||[]){if(!m.enabled||seen.has(m.toLane)||!lanes.has(m.toLane))continue;seen.add(m.toLane);q.push({id:m.toLane,ids:[...a.ids,m.toLane],moves:[...a.moves,m.id]})}}if(found){let points=[],zones=[],spans=[],length=0,minWidth=Infinity;const append=pts=>{for(let pt of pts){if(points.length)length+=distance(points.at(-1),pt);points.push(pt)}};for(let i=0;i<found.ids.length;i++){if(i){let m=j.movements.find(m=>m.id===found.moves[i-1]);let start=length;append(m.points);if(m.isJunction)zones.push({nodeId:m.nodeId,start,end:length,movementId:m.id,roundaboutEntry:!!m.roundaboutEntry,roundaboutThrough:!!m.roundaboutThrough})}let l=lanes.get(found.ids[i]);minWidth=Math.min(minWidth,l.width||0);let start=length;append(l.points);let end=length;spans.push({id:l.id,start,end});}let p=path(points);for(let z of zones){let m=j.movements.find(m=>m.id===z.movementId),sl=(j.stopLines||[]).find(sl=>sl.laneId===m.fromLane),span=spans.find(s=>s.id===m.fromLane);if(sl?.center&&span){let l=lanes.get(m.fromLane),a=l.points[0],d=(sl.center.x-a.x)*Math.sin(l.yaw)+(sl.center.z-a.z)*Math.cos(l.yaw);z.stop=Math.max(span.start,Math.min(span.end,span.start+d));z.baseStop=z.stop+(sl.upstream||0);z.stopLineId=sl.id;}if(span){let l=lanes.get(m.fromLane),safe=span.end-(l.conflictSetback||0);if(safe<(z.stop??z.start)){z.stop=Math.max(0,safe);z.baseStop=z.stop+(sl?.upstream||0);}}} if(p.length>2)list.push({exitId:dest.id,roadCode:dest.roadCode,lanes:found.ids,moves:found.moves,path:p,zones,spans,minWidth,crosswalks:crossingDistances(p,crossingLinks(j))})}}routes.set(e.id,list)}return routes}
 function walkingPath(points,minWidth=1.6,area=false){let offset=area?0:Math.max(0,Math.min(.42,minWidth/2-.33)),pts=points.filter((p,i)=>!i||distance(p,points[i-1])>.01);let result=path(pts.map((p,i)=>{let a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;return {...p,x:p.x+dz/len*offset,z:p.z-dx/len*offset}}));result.baseOffset=offset;return result}
-function pedestrianNetwork(j){let links=j.pedestrianLinks||[],routes=new Map,idx=new Map(links.map((l,i)=>[l.id,i])),near=(a,b)=>distance(a,b)<1.5;let adj=links.map(()=>[]),bins=new Map;for(let [i,l] of links.entries())for(let end of ['a','b']){let p=l[end],x=Math.floor(p.x/2),z=Math.floor(p.z/2);for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let o of bins.get((x+dx)+','+(z+dz))||[])if(i!==o.i&&near(p,o.p)){adj[i].push({from:end,i:o.i,to:o.end});adj[o.i].push({from:o.end,i,to:end})}let k=x+','+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push({p,i,end})}for(let e of j.pedestrianEntries){let start=idx.get(e.linkId),list=[];if(start===undefined)continue;let q=[{i:start,end:e.end,points:[],crossings:0,minWidth:Infinity}],visited=new Set([start+e.end]),local=null;for(let i=0;i<q.length&&i<3000;i++){let a=q[i],l=links[a.i],other=a.end==='a'?'b':'a',points=[...a.points,l[a.end],l[other]],crossings=a.crossings+(l.isCrossing?1:0),minWidth=Math.min(a.minWidth,l.width||1.6);let candidate=walkingPath(points,minWidth,!!j.metadata);candidate.crossings=crossings;candidate.corridorWidth=minWidth;if(candidate.length>=2&&(!local||candidate.crossings>local.crossings||candidate.crossings===local.crossings&&candidate.length>local.length))local=candidate;for(let ex of j.pedestrianExits||[])if(ex.linkId===l.id&&ex.end===other&&distance(ex,e)>2){let p=walkingPath(points,minWidth,!!j.metadata);if(p.length>2)list.push({exitId:ex.id,buildingId:ex.buildingId,roadCode:ex.roadCode,path:p,moves:[],crossings,corridorWidth:minWidth})}for(let n of adj[a.i])if(n.from===other&&!visited.has(n.i+n.to)){visited.add(n.i+n.to);q.push({i:n.i,end:n.to,points,crossings,minWidth})}}if(!list.length&&local)list.push({exitId:'local:'+e.id,roadCode:e.roadCode,path:local,moves:[],local:true,crossings:local.crossings||0,corridorWidth:local.corridorWidth});routes.set(e.id,list)}return routes}
+function pedestrianNetwork(j){let links=j.pedestrianLinks||[],routes=new Map,idx=new Map(links.map((l,i)=>[l.id,i])),near=(a,b)=>distance(a,b)<1.5;let adj=links.map(()=>[]),bins=new Map;for(let [i,l] of links.entries())for(let end of ['a','b']){let p=l[end],x=Math.floor(p.x/2),z=Math.floor(p.z/2);for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let o of bins.get((x+dx)+','+(z+dz))||[])if(i!==o.i&&near(p,o.p)){adj[i].push({from:end,i:o.i,to:o.end});adj[o.i].push({from:o.end,i,to:end})}let k=x+','+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push({p,i,end})}
+// Prefer the exact sidewalk split over a nearby point on a different
+// fragment. Keep the proximity fallback for unconnected imported endpoints.
+const exact=adj.map((edges,i)=>new Set(edges.filter(e=>distance(links[i][e.from],links[e.i][e.to])<.05).map(e=>e.from)));
+adj=adj.map((edges,i)=>edges.filter(e=>{
+ const a=links[i],b=links[e.i];
+ if(!(a.isCrossing||b.isCrossing||a.crosswalkConnector||b.crosswalkConnector))return true;
+ if(distance(a[e.from],b[e.to])<.05)return true;
+ return !((a.crosswalkConnector||a.isCrossing&&a.crossingId!=null)&&exact[i].has(e.from)||
+          (b.crosswalkConnector||b.isCrossing&&b.crossingId!=null)&&exact[e.i].has(e.to));
+}));
+for(let e of j.pedestrianEntries){let start=idx.get(e.linkId),list=[];if(start===undefined)continue;let q=[{i:start,end:e.end,points:[],crossings:0,minWidth:Infinity}],visited=new Set([start+e.end]),local=null;for(let i=0;i<q.length&&i<3000;i++){let a=q[i],l=links[a.i],other=a.end==='a'?'b':'a',points=[...a.points,l[a.end],l[other]],crossings=a.crossings+(l.isCrossing?1:0),minWidth=Math.min(a.minWidth,l.width||1.6);let candidate=walkingPath(points,minWidth,!!j.metadata);candidate.crossings=crossings;candidate.corridorWidth=minWidth;if(candidate.length>=2&&(!local||candidate.crossings>local.crossings||candidate.crossings===local.crossings&&candidate.length>local.length))local=candidate;for(let ex of j.pedestrianExits||[])if(ex.linkId===l.id&&ex.end===other&&distance(ex,e)>2){let p=walkingPath(points,minWidth,!!j.metadata);if(p.length>2)list.push({exitId:ex.id,buildingId:ex.buildingId,roadCode:ex.roadCode,path:p,moves:[],crossings,corridorWidth:minWidth})}for(let n of adj[a.i])if(n.from===other&&!visited.has(n.i+n.to)){visited.add(n.i+n.to);q.push({i:n.i,end:n.to,points,crossings,minWidth})}}if(!list.length&&local)list.push({exitId:'local:'+e.id,roadCode:e.roadCode,path:local,moves:[],local:true,crossings:local.crossings||0,corridorWidth:local.corridorWidth});routes.set(e.id,list)}return routes}
 function odWeights(j,e,routes,h,day,scenario,metric='vehicle'){let manual=e.od?.[day+':'+metric+':'+Math.floor(((h%24+24)%24)*4)]||e.od?.[day+':'+metric]||e.od?.[day];let w=routes.map(r=>{let dest=(metric==='pedestrian'?j.pedestrianExits:j.exitPoints||[]).find(x=>x.id===r.exitId);return manual&&r.exitId in manual?Math.max(0,+manual[r.exitId]||0):dest?D.value(dest,h,day,metric,scenario)/(1+r.path.length/1000):metric==='pedestrian'&&r.crossings?3:1}),sum=w.reduce((a,b)=>a+b,0);return w.map(x=>sum?x/sum:1/Math.max(1,w.length))}
 const GREEN=12,YELLOW=3,ALL_RED=2;
 function signalState(j,elapsed,group){let groups=j.signalGroups.filter(g=>g.enabled&&g.nodeId===group.nodeId&&g.movementIds?.length);if(!groups.includes(group))return 'off';let cycle=GREEN+YELLOW+ALL_RED,slot=Math.floor(elapsed/cycle)%groups.length,t=elapsed%cycle;if(groups[slot]!==group)return 'red';return t<GREEN?'green':t<GREEN+YELLOW?'yellow':'red'}
@@ -105,7 +116,66 @@ const DEFAULT_MIX={car:73,motorcycle:17,truck:7,bus:3};
 const PED_MIX={adult:72,child:12,elder:12,wheelchair:4};function normalizePedMix(mix){let v=Object.fromEntries(Object.keys(PED_MIX).map(k=>[k,Math.max(0,Math.min(10000,Number(mix?.[k]??PED_MIX[k])||0))])),sum=Object.values(v).reduce((a,b)=>a+b,0);return sum?Object.fromEntries(Object.entries(v).map(([k,v])=>[k,v/sum])):normalizePedMix(PED_MIX)}
 function normalizeMix(mix){let w=Object.fromEntries(Object.keys(DEFAULT_MIX).map(k=>[k,Math.max(0,Math.min(10000,Number(mix?.[k]??DEFAULT_MIX[k])||0))])),sum=Object.values(w).reduce((a,b)=>a+b,0);return sum?Object.fromEntries(Object.entries(w).map(([k,v])=>[k,v/sum])):normalizeMix(DEFAULT_MIX)}
 // Explicit experiment modes. Legacy callers without a mode keep historical behavior.
-function crossingRoutes(j,network){const crossings=crossingLinks(j),area=Area?.build(j),out=new Map();for(let e of j.pedestrianEntries||[]){let routes=[];for(let r of network.get(e.id)||[]){if(!r.crossings)continue;let p=r.path;for(let l of crossings){let hits=[];for(let d=0;d<=p.length;d+=.25){let q=pose(p,d);if(crossingContains(q,l,0)&&area?.onRoad(q))hits.push(d)}if(!hits.length)continue;let start=hits[0],end=hits.at(-1);if(end-start<.6)continue;let lo=null,hi=null;for(let d=Math.max(0,start-5);d<start-.3;d+=.25){let q=pose(p,d);if(!area.onRoad(q)&&!crossingContains(q,l,.35)&&area.allowed(q,.36)){lo=d;break}}for(let d=Math.min(p.length,end+5);d>end+.3;d-=.25){let q=pose(p,d);if(!area.onRoad(q)&&!crossingContains(q,l,.35)&&area.allowed(q,.36)){hi=d;break}}if(lo==null||hi==null)continue;let pts=[pose(p,lo),...p.seg.filter(x=>x.start+x.len>lo&&x.start+x.len<hi).map(x=>x.b),pose(p,hi)];let short=path(pts);if(short.length<2)continue;let candidate={...r,path:short,buildingId:undefined,local:true,crossings:1,corridorWidth:r.corridorWidth,crossingId:l.id};if(!routes.some(x=>x.crossingId===l.id&&distance(x.path.points[0],pts[0])<1))routes.push(candidate);break;}}out.set(e.id,routes)}return out}
+// Several OSM segments (and sometimes an inferred stripe) may describe a
+// single walk. Sort on the route, never by map insertion order. A refuge only
+// splits the walk when there is actually space to stop off the roadway.
+function crossingRuns(p,links,area,step,margin,refuge){
+ const intervals=[];
+ for(const link of links){
+   let start=Infinity,end=-Infinity;
+   for(const e of p.seg){
+     const n=Math.ceil(e.len/step);
+     for(let k=0;k<=n;k++){
+       const q=Area.lerp(e.a,e.b,k/n);
+       if(!crossingContains(q,link,margin)||!area.onRoad(q))continue;
+       const d=e.start+e.len*k/n;
+       start=Math.min(start,d);end=Math.max(end,d);
+     }
+   }
+   if(end>=start)intervals.push({start,end,link});
+ }
+ const runs=[];
+ for(const x of intervals.sort((a,b)=>a.start-b.start||b.end-a.end)){
+   const prev=runs.at(-1);
+   if(!prev||x.start-prev.end>refuge){
+     runs.push({...x,members:[x.link]});
+   }else{
+     prev.end=Math.max(prev.end,x.end);
+     prev.members.push(x.link);
+   }
+ }
+ return runs;
+}
+function crossingRoutes(j,network){
+ const crossings=crossingLinks(j),area=Area?.build(j),out=new Map();
+ for(const e of j.pedestrianEntries||[]){
+   const routes=[];
+   for(const r of network.get(e.id)||[]){
+     if(!r.crossings)continue;
+     const p=r.path,runs=crossingRuns(p,crossings,area,.25,0,1.45);
+     for(const [i,{start,end,link:l,members}] of runs.entries()){
+       if(end-start<.6)continue;
+       const curb=q=>!area.onRoad(q)&&!members.some(t=>crossingContains(q,t,.35))&&area.allowed(q,.36);
+       let lo=null,hi=null;
+       for(let d=Math.max(i?runs[i-1].end+.6:0,start-5);d<start-.3;d+=.25){
+         if(curb(pose(p,d))){lo=d;break}
+       }
+       for(let d=Math.min(runs[i+1]?runs[i+1].start-.6:p.length,end+5);d>end+.3;d-=.25){
+         if(curb(pose(p,d))){hi=d;break}
+       }
+       if(lo==null||hi==null)continue;
+       const pts=[pose(p,lo),...p.seg.filter(x=>x.start+x.len>lo&&x.start+x.len<hi).map(x=>x.b),pose(p,hi)];
+       const short=path(pts);
+       if(short.length<2)continue;
+       const candidate={...r,path:short,buildingId:undefined,local:true,crossings:1,crossingId:l.id};
+       if(!routes.some(x=>x.crossingId===l.id&&distance(x.path.points[0],pts[0])<1))routes.push(candidate);
+       break;
+     }
+   }
+   out.set(e.id,routes);
+ }
+ return out;
+}
 function modePedestrianNetwork(j,mode){if(mode==='none')return new Map();let n=pedestrianNetwork(j);return mode==='crossing'?crossingRoutes(j,n):n;}
 function create(j,settings={}){const pedestrianMode=['full','crossing','none'].includes(settings.pedestrianMode)?settings.pedestrianMode:'legacy';if(pedestrianMode!=='legacy'&&(j.portals?.length||j.pedestrianLinks?.some(l=>l.portal))){j={...j,portals:[],pedestrianEntries:j.pedestrianEntries.filter(e=>!e.buildingId),pedestrianExits:j.pedestrianExits.filter(e=>!e.buildingId),pedestrianLinks:j.pedestrianLinks.filter(l=>!l.portal)}}let detourBudget=0,walkArea=pedestrianMode==='none'?null:Area?.build(j),indoor=new Map,indoorEntered=0,indoorDeparted=0,seed=(settings.seed||417)>>>0,agents=[],backlog=new Map,serial=0,elapsed=0,done=0,spawned=0,requested=0,unroutable=0,unfit=0,wait=0,blocked=0,yieldSteps=0,incidents=0,laneChanges=0,completedByEntry=new Map,reservations=new Map,pendingTypes=new Map,vehicleCounts={attempted:{},spawned:{},unfit:{}},allRedSince=new Map,holderProgress=new Map,vehicleRoutes=routeNetwork(j),pedRoutes=modePedestrianNetwork(j,pedestrianMode),hour=settings.hour??7.5,day=settings.day||'weekday',scenario=settings.scenario||'auto';function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}const arrivalStreams=new Map;function arrivalRand(key){let v=arrivalStreams.get(key);if(v===undefined){v=(settings.seed||417)>>>0;for(let c of key)v=Math.imul(v^c.charCodeAt(0),16777619)>>>0}v=(Math.imul(1664525,v)+1013904223)>>>0;arrivalStreams.set(key,v);return v/4294967296}function pick(a,w){let v=rand();for(let i=0;i<a.length;i++){v-=w[i];if(v<=0)return a[i]}return a.at(-1)}
 const portals=new Map((j.portals||[]).map(p=>[p.buildingId,p]));for(let p of portals.values())indoor.set(p.buildingId,[]);
@@ -207,7 +277,8 @@ function upcomingCrossing(a,range=2){if(a.metric!=='pedestrian'||a.fallen)return
  if(a.route.passages?.length){
    let w=a.route.passages.find(w=>a.progress<=w.end);
    if(!w||a.onCrosswalk)return null;
-   return a.progress+range>=w.stage?w.link:null;
+   if(a.progress+range<w.stage)return null;
+   return w.members.find(l=>crossingPolicy(l,pedPolicies)==='dedicated')||w.link;
  }
  let p=a.route.path,r=Math.max(a.width,a.length)/2+.05;for(let l of crossingGeometry){if(occupyingCrossing(a,l))continue;if(!crossingContains(a.pose,l,range+r))continue;if(a.areaWalk&&distance(a.pose,pose(p,a.progress))>Math.max(2,(a.route.corridorWidth||1.6)))continue;for(let d=0;d<=range+.1;d+=.2){let q=pose(p,Math.min(p.length,a.progress+d));if(crossingContains(q,l,.1)&&(!a.areaWalk||walkArea.onRoad(q)))return l}}return null}
 function pedHurry(a,l){return hurry&&l&&pedestrianSignal(l)==='red'&&(a.type==='adult'||a.type==='child')?Math.min(a.target*1.45,2.1):a.target}
@@ -222,14 +293,35 @@ function type(metric){let r=rand();return metric==='pedestrian'?(Object.keys(ped
 
 // Bidirectional walking tracks. A walker keeps its side through the curb and exit,
 // including the 90 degree sidewalk connectors generated by connectCrosswalks.
+// More than one approach to the same curb needs space for the other
+// stream's turn. Count origins on each side, not all entries in the city.
+const landingCache=new WeakMap();
+function sharedLanding(l){
+ if(!landingCache.has(l)){
+   const mid=Area.lerp(l.a,l.b,.5),sides=[0,0];
+   for(const routes of pedRoutes.values()){
+     const r=routes.find(r=>r.crossings&&r.path.seg.some(e=>
+       distance(mid,Area.project(mid,e.a,e.b))<(l.width||2.5)/2));
+     if(!r)continue;
+     const p=r.path.points[0];
+     if(++sides[Number(distance(p,l.a)>distance(p,l.b))]>1)break;
+   }
+   landingCache.set(l,sides.some(n=>n>1));
+ }
+ return landingCache.get(l);
+}
 function walkingTrack(candidate,planned,size,width,length){
  const base=path(planned);
- if(!candidate.crossings||!crossingGeometry.length)return {...candidate,path:base};
+ if(!crossingGeometry.length)return {...candidate,path:base};
  const links=crossingGeometry.filter(l=>base.seg.some(e=>{
    const mid=Area.lerp(l.a,l.b,.5);
    return distance(mid,Area.project(mid,e.a,e.b))<(l.width||2.5)/2&&Math.abs(mid.y-e.a.y)<1.2;
  }));
- if(!links.length)return {...candidate,path:base};
+ // A through sidewalk stream must also leave a lane for people exiting
+ // a crossing. A free steering detour here could wander onto the stripes.
+ const sidewalkOnly=!candidate.crossings&&!candidate.buildingId&&crossingGeometry.some(l=>
+   [l.a,l.b].some(q=>base.seg.some(e=>distance(q,Area.project(q,e.a,e.b))<2.5)));
+ if(!links.length&&!sidewalkOnly)return {...candidate,path:base};
  if(planned.length<2||base.length<.1)return {...candidate,path:base};
  const posts=facilities.filter(b=>b.group.enabled||b.group.source?.startsWith('OSM'));
  function clearCorner(q){
@@ -240,7 +332,18 @@ function walkingTrack(candidate,planned,size,width,length){
  const pts=[];
  for(const point of planned){
    if(pts.length&&distance(point,pts.at(-1))<.01)continue;
-   if(pts.length>=2&&distance(Area.project(pts.at(-1),pts.at(-2),point),pts.at(-1))<.015)pts.pop();
+   if(pts.length>=2){
+     const a=pts.at(-2),b=pts.at(-1);
+     if(distance(Area.project(b,a,point),b)<.015)pts.pop();
+     else if(Math.min(distance(a,b),distance(b,point))<1.5&&
+       (b.x-a.x)*(point.x-b.x)+(b.z-a.z)*(point.z-b.z)<-.7*distance(a,b)*distance(b,point)){
+       // Keep right-angle turns even with coordinate rounding after rotation.
+       // A small seam between a sidewalk vertex and an unsplit footway
+       // should not generate a hairpin by offsetting it like a real edge.
+       if(distance(a,b)<distance(b,point)&&!walkArea.onRoad(a))pts.pop();
+       else if(!walkArea.onRoad(point))pts.pop();
+     }
+   }
    pts.push(point);
  }
  const edges=path(pts).seg;
@@ -279,12 +382,15 @@ function walkingTrack(candidate,planned,size,width,length){
  }
  // Where a narrow crossing shares a line with a wide sidewalk, taper on
  // pavement instead of sending both curb queues down the same centreline.
- if(pts.length===2&&!candidate.buildingId){
+ if(pts.length===2&&!candidate.buildingId&&links.length){
    let e=edges[0],yaw=Math.atan2(e.b.x-e.a.x,e.b.z-e.a.z);
    points=[shiftPose({...e.a,yaw},.63)];
-   for(let l of [...links].sort((a,b)=>distance(a.a,e.a)-distance(b.a,e.a))){
-     let d=[l.a,l.b].map(q=>Area.project(q,e.a,e.b).t*e.len).sort((a,b)=>a-b);
-     let offset=clamp((l.width||2.5)/2-size-.045,0,.63);
+   // Taper once per corridor. Repeating the taper for overlapping
+   // fragments otherwise sends the path back toward its own start.
+   for(const {members} of crossingRuns(base,links,walkArea,.12,.08,1.45)){
+     const ends=members.flatMap(l=>[l.a,l.b].map(q=>Area.project(q,e.a,e.b).t*e.len));
+     const d=[Math.min(...ends),Math.max(...ends)];
+     const offset=clamp(Math.min(...members.map(l=>l.width||2.5))/2-size-.045,0,.63);
      if(offset>=.63)continue;
      for(let [t,o] of [[d[0]-1.6,.63],[d[0]-.28,offset],[d[1]+.28,offset],[d[1]+1.6,.63]]){
        if(t>0&&t<e.len)points.push(shiftPose(pose(base,t),o));
@@ -310,25 +416,25 @@ function walkingTrack(candidate,planned,size,width,length){
    track=base;
  }
  const passages=[];
- for(const link of links){
-   let start=Infinity,end=-Infinity;
-   for(const e of track.seg){
-     let n=Math.ceil(e.len/.12);
-     for(let k=0;k<=n;k++){
-       let q=Area.lerp(e.a,e.b,k/n);
-       if(!crossingContains(q,link,.08)||!walkArea.onRoad(q))continue;
-       let d=e.start+e.len*k/n;start=Math.min(start,d);end=Math.max(end,d);
-     }
-   }
+ const runs=crossingRuns(track,links,walkArea,.12,.08,1.45);
+ for(const [i,{link,members,start,end}] of runs.entries()){
    if(end-start<.4)continue;
    let near=pose(track,start),far=pose(track,end);
    // Full diagonal clearance, also when turning out of the crosswalk.
    let stage=Math.max(0,start-Math.min(1.8,size+.46)),exit=Math.min(track.length,end+1.8);
-   if((link.width||2.5)<2.15)stage=Math.max(0,start-1.85);
+   if(members.some(l=>(l.width||2.5)<2.15))stage=Math.max(0,start-1.85);
    let bend=track.seg.find(e=>e.start+e.len>=start&&e.start<end);
    if(bend&&bend.start>.01&&start-bend.start<2.4){
-     stage=Math.max(0,bend.start-1.55);
+     // Both streams can turn across the landing. Hold on the sidewalk,
+     // before the opposite 0.63 m track plus a turning wheelchair.
+     stage=Math.max(0,bend.start-(members.some(sharedLanding)?2.68:1.55));
    }
+   const turn=track.seg.find(e=>e.start>=end&&e.start-end<2.5);
+   if(turn)exit=Math.min(track.length,Math.max(exit,turn.start+1.35));
+   // A real refuge separates two permissions. Release the first before
+   // the next stage, leaving the second red signal independently enforced.
+   if(i)stage=Math.max(stage,(runs[i-1].end+start)/2);
+   if(runs[i+1])exit=Math.min(exit,(end+runs[i+1].start)/2);
    let yaw=Math.atan2(far.x-near.x,far.z-near.z);
    const samples=[];
    for(let d=stage;d<exit;d+=.16)samples.push({d,q:pose(track,d)});
@@ -338,19 +444,47 @@ function walkingTrack(candidate,planned,size,width,length){
        samples.push({d:e.start,q:pose(track,e.start)},{d:e.start+.001,q:pose(track,e.start+.001)});
      }
    }
-   passages.push({link,start,end,stage,exit,yaw,samples});
+   passages.push({link,members,start,end,stage,exit,yaw,samples});
  }
- return {...candidate,path:track,passages:passages.sort((a,b)=>a.start-b.start)};
+ return {...candidate,path:track,sidewalkOnly,passages:passages.sort((a,b)=>a.start-b.start)};
 }
 
 const plannedPedPaths=new WeakMap();
-function add(e,metric){let routes=(metric==='pedestrian'?pedRoutes:vehicleRoutes).get(e.id)||[];if(!routes.length){unroutable++;return true}if(agents.length>=MAX_AGENTS)return false;let pool=e.buildingId?indoor.get(e.buildingId):null,returning=pool?.find(q=>q.ready<=elapsed);if(pool?.length&&!returning)return false;let pendingKey=e.id+':'+metric,id=returning?.agent.type||pendingTypes.get(pendingKey);if(!id){id=type(metric);pendingTypes.set(pendingKey,id);countType('attempted',id)}let [width,length,height,speed]=sizes[id],model=settings.model?.(id);if(model){width=model.collider.width;length=model.collider.length;height=model.collider.height}if(metric!=='pedestrian'){routes=routes.filter(r=>r.minWidth>=width+.1&&r.path.length>=length+1&&!vehicleBlocks({type:id,width,length,route:r}).some(b=>b.start<=length/2+.25&&b.end>=length/2));if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(metric==='pedestrian'){routes=routes.filter(r=>(r.corridorWidth||1.6)>=width+.04);if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}let route=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric));if(metric==='pedestrian'&&walkArea?.active){let feasible=null;for(let candidate of [route,...routes.filter(q=>q!==route)]){let size=Math.ceil((Math.max(width,length)/2+.025)*100)/100,footprint=width+"x"+length,cache=plannedPedPaths.get(candidate);if(!cache){cache=new Map;plannedPedPaths.set(candidate,cache)}if(!cache.has(footprint)){let planned=walkArea.route(candidate.path.points,size);cache.set(footprint,planned?.length>1?walkingTrack(candidate,planned,size,width,length):null)}if(cache.get(footprint)){feasible=cache.get(footprint);break}}if(!feasible){unroutable++;pendingTypes.delete(pendingKey);return true}route=feasible}let a={id:returning?returning.agent.id:++serial,type:id,width:returning?.agent.width??width,length:returning?.agent.length??length,height:returning?.agent.height??height,target:speed,route,progress:Math.min(route.path.length,length/2),speed:0,wait:0,metric,entryId:e.id,areaWalk:metric==='pedestrian'&&!!walkArea?.active};if(metric==='pedestrian'&&!a.areaWalk)a.lateral=Math.min(0,Math.max(0,((route.corridorWidth||1.6)-width)/2-.06)-(route.path.baseOffset||0));let base=pose(route.path,a.progress),occupied=q=>agents.some(b=>collides(a,q,b,b.pose,clearance(a,b)))||facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));a.pose=shiftPose(base,a.lateral||0);if(a.areaWalk){let r=Math.max(a.width,a.length)/2+.025,options=route.passages?.length?[0]:e.buildingId?[0,-.22,.22]:[0,-.45,.45,-.9,.9,-1.35,1.35],found=false;for(let o of options){a.pose=shiftPose(base,o);if(!walkArea.allowed(a.pose,r)||!walkArea.segment(base,a.pose,r)||crossingGeometry.some(l=>occupyingCrossing(a,l)&&(route.passages?.length||pedestrianSignal(l)==='red'))||occupied(a.pose))continue;found=true;break}if(!found)return false}if(occupied(a.pose)){if(!narrowType(a))return false;let lane=laneIndex.get(route.spans?.[0]?.id),options=packingOffsets(lane?.width||route.minWidth||a.width+.2,a.width);let offset=options.find(o=>!occupied(shiftPose(base,o)));if(offset==null)return false;a.lateral=offset;a.pose=shiftPose(base,offset)}agents.push(a);if(returning){pool.splice(pool.indexOf(returning),1);indoorDeparted++}pendingTypes.delete(pendingKey);countType('spawned',id);spawned++;return true}
+function add(e,metric){let routes=(metric==='pedestrian'?pedRoutes:vehicleRoutes).get(e.id)||[];if(!routes.length){unroutable++;return true}if(agents.length>=MAX_AGENTS)return false;let pool=e.buildingId?indoor.get(e.buildingId):null,returning=pool?.find(q=>q.ready<=elapsed);if(pool?.length&&!returning)return false;let pendingKey=e.id+':'+metric,id=returning?.agent.type||pendingTypes.get(pendingKey);if(!id){id=type(metric);pendingTypes.set(pendingKey,id);countType('attempted',id)}let [width,length,height,speed]=sizes[id],model=settings.model?.(id);if(model){width=model.collider.width;length=model.collider.length;height=model.collider.height}if(metric!=='pedestrian'){routes=routes.filter(r=>r.minWidth>=width+.1&&r.path.length>=length+1&&!vehicleBlocks({type:id,width,length,route:r}).some(b=>b.start<=length/2+.25&&b.end>=length/2));if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(metric==='pedestrian'){routes=routes.filter(r=>(r.corridorWidth||1.6)>=width+.04);if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}let route=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric));if(metric==='pedestrian'&&walkArea?.active){let feasible=null;for(let candidate of [route,...routes.filter(q=>q!==route)]){let size=Math.ceil((Math.max(width,length)/2+.025)*100)/100,footprint=width+"x"+length,cache=plannedPedPaths.get(candidate);if(!cache){cache=new Map;plannedPedPaths.set(candidate,cache)}if(!cache.has(footprint)){let planned=walkArea.route(candidate.path.points,size);cache.set(footprint,planned?.length>1?walkingTrack(candidate,planned,size,width,length):null)}if(cache.get(footprint)){feasible=cache.get(footprint);break}}if(!feasible){unroutable++;pendingTypes.delete(pendingKey);return true}route=feasible}let a={id:returning?returning.agent.id:++serial,type:id,width:returning?.agent.width??width,length:returning?.agent.length??length,height:returning?.agent.height??height,target:speed,route,progress:Math.min(route.path.length,length/2),speed:0,wait:0,metric,entryId:e.id,areaWalk:metric==='pedestrian'&&!!walkArea?.active};if(metric==='pedestrian'&&!a.areaWalk)a.lateral=Math.min(0,Math.max(0,((route.corridorWidth||1.6)-width)/2-.06)-(route.path.baseOffset||0));let base=pose(route.path,a.progress),occupied=q=>agents.some(b=>collides(a,q,b,b.pose,clearance(a,b)))||facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));a.pose=shiftPose(base,a.lateral||0);if(a.areaWalk){let r=Math.max(a.width,a.length)/2+.025,options=route.passages?.length||route.sidewalkOnly?[0]:e.buildingId?[0,-.22,.22]:[0,-.45,.45,-.9,.9,-1.35,1.35],found=false;for(let o of options){a.pose=shiftPose(base,o);if(!walkArea.allowed(a.pose,r)||!walkArea.segment(base,a.pose,r)||crossingGeometry.some(l=>occupyingCrossing(a,l)&&(route.passages?.length||pedestrianSignal(l)==='red'))||occupied(a.pose))continue;found=true;break}if(!found)return false}if(occupied(a.pose)){if(!narrowType(a))return false;let lane=laneIndex.get(route.spans?.[0]?.id),options=packingOffsets(lane?.width||route.minWidth||a.width+.2,a.width);let offset=options.find(o=>!occupied(shiftPose(base,o)));if(offset==null)return false;a.lateral=offset;a.pose=shiftPose(base,offset)}agents.push(a);if(returning){pool.splice(pool.indexOf(returning),1);indoorDeparted++}pendingTypes.delete(pendingKey);countType('spawned',id);spawned++;return true}
 // Conservative local pedestrian navigation: explicit area mask, physical footprint, bounded detour.
 const crossSignalGroups=new Map;function refreshCrossSignals(){crossSignalGroups.clear();for(let l of crossingGeometry){let candidates=new Map;for(let routes of vehicleRoutes.values())for(let r of routes)for(let cross of r.crosswalks||[]){if(cross.link.id!==l.id)continue;for(let z of r.zones||[]){let d=Math.min(Math.abs(cross.d-z.start),Math.abs(cross.d-z.end));if(d<=18){let old=candidates.get(z.nodeId)??Infinity;candidates.set(z.nodeId,Math.min(old,d))}}}// Fallback uses actual lane intersection, never mere distance to an arbitrary pole.
 for(let lane of j.lanes){let q=path(lane.points);if(!crossingDistances(q,[l]).length)continue;for(let n of [lane.from,lane.to]){let node=j.nodes?.find(x=>x.id===n);if(!node||!j.signalGroups.some(g=>g.nodeId===n))continue;let d=Math.hypot(node.x-(l.a.x+l.b.x)/2,node.z-(l.a.z+l.b.z)/2);if(d<=18)candidates.set(n,Math.min(d,candidates.get(n)??Infinity));}}let node=[...candidates].sort((a,b)=>a[1]-b[1])[0]?.[0];if(node!=null)crossSignalGroups.set(l.id,new Set(j.signalGroups.filter(g=>g.nodeId===node)))}}refreshCrossSignals();if(automaticModes.includes(signalMode))for(let [node,p] of phaseNodes)if(detectorConfig(node).rest==='red'){p.stage='red';p.active=null;p.target=null;p.clearSince=elapsed;p.since=elapsed}
  for(let e of settings.events||[])scheduleEvent(e);
 // Keep clearance rights on the individual until its whole footprint leaves
 // the road. A conflicting reservation is acquired at the curb, never halfway.
+function sharedPassage(w,r){
+ return w.members.some(t=>r.members.some(l=>t.id===l.id));
+}
+// Use swept footprints on the two bends as well as the lane separation in
+// the middle. Cache geometric conflicts by track and body shape.
+const turnConflicts=new WeakMap();
+function turnsAcrossExit(a,w,b,r){
+ let cache=turnConflicts.get(w);
+ if(!cache){cache=new WeakMap();turnConflicts.set(w,cache)}
+ if(!cache.has(r)){
+   const landing=r.samples.filter(t=>t.d>=r.end-.55);
+   cache.set(r,w.samples.some(t=>t.d<=w.start+.55&&landing.some(v=>collides(a,t.q,b,v.q,.095))));
+ }
+ return cache.get(r);
+}
+// A midpoint gap can hide converging lines on an oblique crossing.
+// Compare swept footprints along the actual lanes, including curb turns.
+const laneConflicts=new WeakMap();
+function conflictingLanes(a,w,b,r){
+ let cache=laneConflicts.get(w);
+ if(!cache){cache=new WeakMap();laneConflicts.set(w,cache)}
+ if(!cache.has(r)){
+   const inner=r.samples.filter(t=>t.d>=r.start-.4&&t.d<=r.end+.4);
+   cache.set(r,w.samples.some(t=>t.d>=w.start-.4&&t.d<=w.end+.4&&
+     inner.some(v=>collides(a,t.q,b,v.q,.08))));
+ }
+ return cache.get(r);
+}
 function followTrack(a,neighbors,dt){
  const route=a.route.path;
  const w=a.route.passages.find(t=>t.exit>a.progress+.001);
@@ -365,30 +499,48 @@ function followTrack(a,neighbors,dt){
  const crossing=entering?w.link:null;
  let speed=pedHurry(a,committed?crossing:null);
  const clearOfRoad=w&&a.progress>w.end+radius+.14;
- const red=entering&&!committed&&!clearOfRoad&&pedestrianSignal(crossing)==='red';
+ const red=entering&&!committed&&!clearOfRoad&&w.members.some(l=>pedestrianSignal(l)==='red');
  if(red){a.walkPass=null;return hold('行人號誌等待')}
  if(entering&&!active&&!clearOfRoad){
-   if(w.exit>=route.length-.001&&occupyingCrossing({...a,pose:pose(route,route.length)},crossing))
+   // Do not start a long approach around a corner at the end of a fixed
+   // walk interval. This is time to reach the curb, not to finish crossing.
+   if(signalMode==='fixed'&&w.start-w.stage>1.9&&w.members.some(sharedLanding)&&w.members.some(l=>{
+     if(pedestrianSignal(l)!=='green')return false;
+     const left=pedestrianStatus(l).remaining;
+     return left!=null&&left<Math.min(4.8,(w.start-a.progress-a.length/2)/a.target+.15);
+   }))return hold('行人號誌等待');
+   if(w.exit>=route.length-.001&&w.members.some(l=>occupyingCrossing({...a,pose:pose(route,route.length)},l)))
      return hold('穿越道出口空間不足');
    // A vehicle already in the strip must finish crossing first. A vehicle
    // still upstream is held by the normal vehicle crosswalk gate.
    for(const b of agents){
      if(a===b||Math.abs(b.pose.y-a.pose.y)>1.4)continue;
      if(b.metric!=='pedestrian'){
-       if(vehicleBlocks(b).some(v=>v.ids.includes(crossing.crossingId||crossing.id)&&b.progress>=v.start&&b.progress<=v.end))
+       if(vehicleBlocks(b).some(v=>w.members.some(l=>v.ids.includes(l.crossingId||l.id))&&b.progress>=v.start&&b.progress<=v.end))
          return hold('穿越等待（來車）',b);
-     }else if(!b.fallen&&b.walkPass?.link.id===crossing.id){
+     }else if(!b.fallen&&b.walkPass&&sharedPassage(w,b.walkPass)){
        let other=b.walkPass,dir=Math.cos(w.yaw-other.yaw);
        if(dir>.95){
+         // Merge into one file at the curb. A different entrance may have
+         // a much shorter arc to the same point than the current leader.
+         if(a.entryId!==b.entryId&&b.progress<other.start+.55)
+           return hold('穿越道入口排隊',b);
          if(distance(a.pose,b.pose)<(a.length+b.length)/2+.56)return hold('穿越道入口排隊',b);
          continue;
        }
        let pa=pose(route,(w.start+w.end)/2),pb=pose(b.route.path,(other.start+other.end)/2);
        let sep=Math.abs((pa.x-pb.x)*Math.cos(w.yaw)-(pa.z-pb.z)*Math.sin(w.yaw));
-       if(dir>-.95||sep<(a.width+b.width)/2+.12)return hold('穿越道會車等待',b);
+       if(dir>-.95||sep<(a.width+b.width)/2+.12||conflictingLanes(a,w,b,other)||
+          turnsAcrossExit(a,w,b,other)&&
+           (other.end-b.progress)/Math.max(b.target,2.1)<(w.start-a.progress)/a.target+.85)return hold('穿越道會車等待',b);
      }
      if(distance(a.pose,b.pose)>w.exit-w.stage+b.length+1)continue;
-     if(w.samples.some(({q,d})=>d>=a.progress&&collides(a,q,b,b.pose,.08)))
+     // A trailing body just behind the queue head can be closer than
+     // the planning margin. Never make the leader wait for its own tail.
+     const trailing=b.metric==='pedestrian'&&!b.fallen&&a.entryId===b.entryId&&
+       Math.cos(a.pose.yaw-b.pose.yaw)>.9&&
+       (b.pose.x-a.pose.x)*Math.sin(a.pose.yaw)+(b.pose.z-a.pose.z)*Math.cos(a.pose.yaw)<0;
+     if(w.samples.some(({q,d})=>d>=a.progress+(trailing?.2:0)&&collides(a,q,b,b.pose,.08)))
        return hold(b.metric==='pedestrian'?'穿越道出口等待':'穿越等待（來車）',b);
    }
    a.walkPass=w;a.onCrosswalk=false;
@@ -399,7 +551,8 @@ function followTrack(a,neighbors,dt){
    if(b.metric!=='pedestrian'||b.fallen||Math.abs(a.pose.y-b.pose.y)>1.2)continue;
    let dx=b.pose.x-a.pose.x,dz=b.pose.z-a.pose.z;
    let gap=dx*Math.sin(a.pose.yaw)+dz*Math.cos(a.pose.yaw)-(a.length+b.length)/2;
-   if(b.entryId===a.entryId&&a.entryId!=null&&distance(a.pose,b.pose)<2.8){
+   const inLine=a.walkPass&&b.walkPass&&sharedPassage(a.walkPass,b.walkPass)&&Math.cos(a.walkPass.yaw-b.walkPass.yaw)>.95;
+   if((inLine||b.entryId===a.entryId&&a.entryId!=null)&&distance(a.pose,b.pose)<3.2){
      // Comparing arc lengths around a bend keeps successive walkers separated
      // while one body is rotated through 90 degrees and the other is not.
      let nearest=Infinity,front=0;
@@ -409,6 +562,11 @@ function followTrack(a,neighbors,dt){
        if(err<nearest){nearest=err;front=e.start+e.len*q.t-a.progress}
      }
      if(nearest<.76&&front>0){
+       // Beyond the fork, projecting a departing walker onto the bend
+       // fixes its apparent position at a vertex. Its actual distance
+       // continues to grow. Retain the swept body checks below.
+       if(inLine&&b.progress>b.walkPass.end&&a.route.exitId!==b.route.exitId)
+         front=Math.max(front,distance(a.pose,b.pose));
        let spacing=(a.length+b.length)/2+.13;
        if(route.seg.length>1&&route.seg.some(e=>e.start>0&&e.start>a.progress-.7))
          spacing=Math.max(spacing,(a.length+b.width+b.length+a.width)/2+.12);
@@ -424,17 +582,27 @@ function followTrack(a,neighbors,dt){
  let next=Math.min(route.length,a.progress+speed*dt);
  if(next-a.progress<.001&&next<route.length-.001)return hold('行人排隊');
  let q=pose(route,next);
+ // Keep the whole footprint behind the painted curb on the last green
+ // step. The geometric road mask is inset 2 cm from the marking.
+ if(active&&!committed&&signalMode==='fixed'&&w.start-next<radius+.25&&
+    w.members.some(l=>pedestrianStatus(l).remaining<=dt+.00001&&pedestrianSignal(l)==='green')&&
+    !w.members.some(l=>occupyingCrossing({...a,pose:q},l))){
+   a.walkPass=null;return hold('行人號誌等待');
+ }
  const probes=[pose(route,(a.progress+next)/2),q];
  for(let p of probes){
    if(!walkArea.allowed(p,Math.max(a.width,a.length)/2+.02))return hold('區域邊界／無安全路徑');
    // Exact rotated OBB at the curb, including the front corner of a wheelchair.
-   if(crossingGeometry.some(l=>(!committed||l.id!==crossing.id)&&crossingContains(p,l,radius)&&pedestrianSignal(l)==='red'&&occupyingCrossing({...a,pose:p},l)))return hold('行人號誌等待');
+   if(crossingGeometry.some(l=>(!committed||!w.members.includes(l))&&crossingContains(p,l,radius)&&pedestrianSignal(l)==='red'&&occupyingCrossing({...a,pose:p},l)))return hold('行人號誌等待');
    // Keep the exit open even if the other queue grows while this walker
    // is en route. An approach must never cut in front of an admitted walker.
-   if(!committed){
+   if(!a.walkPass){
      const owner=neighbors.find(b=>{
        let r=b.walkPass;
-       if(!r||b.fallen||a.entryId===b.entryId||a.walkPass&&b.id>a.id&&!b.onCrosswalk)return false;
+       if(!r||b.fallen||a.entryId===b.entryId)return false;
+       // Never reserve against people already clearing this same landing.
+       // Otherwise a leader just outside its reservation waits for its follower.
+       if(a.route.passages.some(t=>a.progress>=t.exit-.001&&sharedPassage(t,r)))return false;
        if(distance(p,b.pose)>r.exit-b.progress+2)return false;
        return r.samples.some(t=>t.d>b.progress&&t.d>=r.end-.4&&collides(a,p,b,t.q,.095));
      });
@@ -445,14 +613,14 @@ function followTrack(a,neighbors,dt){
  }
  a.speed=(next-a.progress)/dt;a.progress=next;a.pose=q;a.waitingCrossing=null;
  if(a.walkPass){
-   if(!a.onCrosswalk&&occupyingCrossing(a,a.walkPass.link))a.onCrosswalk=true;
+   if(!a.onCrosswalk&&a.walkPass.members.some(l=>occupyingCrossing(a,l)))a.onCrosswalk=true;
    if(next>=a.walkPass.exit-.001){a.walkPass=null;a.onCrosswalk=false}
  }
  return true;
 }
 
 function pedestrianAreaStep(a,neighbors,dt){
- if(a.route.passages?.length)return followTrack(a,neighbors,dt);
+ if(a.route.passages?.length||a.route.sidewalkOnly)return followTrack(a,neighbors,dt);
  let p=a.pose,prevProgress=a.progress,r=Math.max(a.width,a.length)/2+.02,occupied=crossingGeometry.find(l=>occupyingCrossing(a,l)),committed=!!occupied;let route=a.route.path;
  if(occupied)a.committedLink=occupied.id;
  if(!occupied&&a.committedLink!=null){
@@ -461,7 +629,7 @@ function pedestrianAreaStep(a,neighbors,dt){
    else a.committedLink=null;
  }
  const waiting=upcomingCrossing(a,Math.max(.65,a.target*dt+r));if(!committed&&waiting&&pedestrianSignal(waiting)==='red'){a.speed=0;a.lateralV=0;a.detour=null;a.stagnant=0;a.blockReason='行人號誌等待';a.waitingCrossing=waiting.id;a.blockerId=null;a.wait+=dt;wait+=dt;return false}
- const permission=q=>{if(!committed&&crossingGeometry.some(l=>crossingContains(q,l,Math.hypot(a.width,a.length)/2)&&pedestrianSignal(l)==='red'&&occupyingCrossing({...a,pose:q},l)))return false;
+ const permission=q=>{if(!committed&&a.route.crossings===0&&pedOnRoad(q,r))return false;if(!committed&&crossingGeometry.some(l=>crossingContains(q,l,Math.hypot(a.width,a.length)/2)&&pedestrianSignal(l)==='red'&&occupyingCrossing({...a,pose:q},l)))return false;
    if(!pedOnRoad(q,r))return true;let links=crossingGeometry.filter(l=>crossingContains(q,l,r));return links.length>0&&links.some(l=>{if(committed&&l.id===occupied.id)return true;if(pedestrianSignal(l)==='red')return false;return !neighbors.some(b=>b.metric!=='pedestrian'&&b.speed>.5&&Math.abs(b.pose.y-q.y)<1.2&&Math.hypot(b.pose.x-q.x,b.pose.z-q.z)<Math.max(4,b.speed*2+b.length/2)&&((q.x-b.pose.x)*Math.sin(b.pose.yaw)+(q.z-b.pose.z)*Math.cos(b.pose.yaw))>0)})};
  let blocker=null,reason='區域邊界／無安全路徑';const legal=q=>{if(!walkArea.allowed(q,r))return false;if(!permission(q)){reason=crossingGeometry.some(l=>crossingContains(q,l,r)&&pedestrianSignal(l)==='red'&&!committed)?'行人號誌等待':'穿越等待（來車）';return false}let hit=neighbors.find(b=>collides(a,q,b,b.pose,Math.min(.045,clearance(a,b))))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.03));if(hit){blocker=hit.id;reason=hit.metric==='pedestrian'?'行人壅塞':'障礙物／車輛避讓';return false}return true};
  const targetAt=d=>pose(route,Math.min(route.length,d)),orient=(q,from)=>({...q,yaw:Math.atan2(q.x-from.x,q.z-from.z)});let goal=targetAt(a.progress+Math.max(.55,a.target*.8));if(committed&&(a.stagnant||0)>1.2){for(let d=a.progress+.5;d<=Math.min(route.length,a.progress+30);d+=.25){let q=targetAt(d);if(!pedOnRoad(q,r)&&!crossingContains(q,occupied,r)){goal=q;break}}}let d=Area.dist(p,goal);if(d<.25){goal=targetAt(a.progress+1.1);d=Area.dist(p,goal)}
@@ -476,7 +644,13 @@ function pedestrianAreaStep(a,neighbors,dt){
 function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode==='full'?2:1;elapsed+=dt;advancePhases();clearReservations();hour=(hour+dt/3600)%24;for(let [entries,metrics] of [[j.entryPoints,['vehicle','bicycle']],[j.pedestrianEntries,pedestrianMode==='none'?[]:['pedestrian']]])for(let e of entries)for(let metric of metrics){if(metric==='pedestrian'&&pedestrianMode==='crossing'&&!pedRoutes.get(e.id)?.length)continue;let key=e.id+':'+metric,rate=D.value(e,hour,day,metric,scenario),n=backlog.get(key)||0;let lambda=rate*dt/3600,prob=Math.exp(-lambda),u=arrivalRand(key),arrivals=0,cumulative=prob;while(u>cumulative&&arrivals<20){arrivals++;prob*=lambda/arrivals;cumulative+=prob}for(let event of trafficEvents){if(event.entryId!==e.id||event.metric!==metric||elapsed<event.start)continue;let desired=Math.min(event.count,Math.floor(event.count*Math.max(0,elapsed-event.start)/event.duration+1e-7));if(desired>event.released){if(!event.released)eventLog.push({id:event.id,time:elapsed,kind:'start'});arrivals+=desired-event.released;event.released=desired;if(desired===event.count)eventLog.push({id:event.id,time:elapsed,kind:'complete'})}}n+=arrivals;requested+=arrivals;if(arrivals){let q=performance[key]??={completed:0,stoppedSeconds:0,boundarySeconds:0};q.arrivals=(q.arrivals||0)+arrivals}if(n>0&&add(e,metric))n--;backlog.set(key,n)}
  // Spatial hash of all current poses; update cells as agents move. Conservative swept OBB checks.
  for(let [key,n] of backlog){let q=performance[key]??={completed:0,stoppedSeconds:0,boundarySeconds:0};q.boundarySeconds+=n*dt}for(let a of agents){let key=a.entryId+':'+a.metric,q=performance[key]??={completed:0,stoppedSeconds:0,boundarySeconds:0};if(a.speed<(a.metric==='pedestrian'?.2:5/3.6)){q.stoppedSeconds+=dt;if(a.metric!=='pedestrian'&&/出口空間不足|穿越道後空間不足|下游/.test(a.blockReason||''))q.spillbackSeconds=(q.spillbackSeconds||0)+dt}}
- let pedRequests=new Map;for(let b of agents){if(b.metric!=='pedestrian'||b.fallen)continue;let l=upcomingCrossing(b,1.5);if(l&&(pedestrianSignal(l)==='green'||b.walkPass?.link===l&&pedestrianSignal(l)==='off')){if(!pedRequests.has(l.id))pedRequests.set(l.id,b)}}
+ let pedRequests=new Map;for(let b of agents){if(b.metric!=='pedestrian'||b.fallen)continue;let l=upcomingCrossing(b,1.5);if(l||b.walkPass&&b.progress<=b.walkPass.end){
+   const group=b.walkPass||b.route.passages?.find(t=>t.members.includes(l));
+   if(!b.onCrosswalk&&group?.members.some(t=>pedestrianSignal(t)==='red'))continue;
+   for(const t of group?.members||[l]){
+     if((b.walkPass||pedestrianSignal(t)==='green')&&!pedRequests.has(t.id))pedRequests.set(t.id,b);
+   }
+ }}
  let grid=new Map,cell=12,key=(p)=>Math.floor(p.x/cell)+','+Math.floor(p.z/cell);function put(a){let k=key(a.pose);if(!grid.has(k))grid.set(k,new Set);grid.get(k).add(a)}agents.forEach(put);function near(p){let out=new Set,x=Math.floor(p.x/cell),z=Math.floor(p.z/cell);for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++)for(let a of grid.get((x+i)+','+(z+k))||[])out.add(a);return out}
  for(let a of [...agents].sort((a,b)=>b.progress-a.progress||a.id-b.id)){if(a.fallen){grid.get(key(a.pose))?.delete(a);advanceFall(a,dt);put(a);continue}a.blockReason=null;a.blockerId=null;let p=a.pose,neighbors=[...near(p)].filter(b=>b!==a);if(a.areaWalk){grid.get(key(p))?.delete(a);pedestrianAreaStep(a,neighbors,dt);put(a);continue}considerLaneChange(a,neighbors);let gap=Infinity,lead=0;for(let b of neighbors){let dx=b.pose.x-p.x,dz=b.pose.z-p.z,along=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),lat=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));if(Math.abs(b.pose.y-p.y)<1.5&&(b.metric==='pedestrian'||Math.cos(b.pose.yaw-p.yaw)>.7)&&along>0&&lat<(a.width+b.width)/2+clearance(a,b)&&along<gap+(a.length+b.length)/2){gap=Math.max(.05,along-(a.length+b.length)/2);lead=b.speed}}// Movement reservations retain whole-node exclusion unless the two movements are certified compatible.
  let gate=Infinity,insideCrossing=false;if(a.metric==='pedestrian'&&!a.areaWalk){for(let l of crossingGeometry){if(pedestrianSignal(l)!=='red'||occupyingCrossing(a,l))continue;for(let d=a.progress;d<=Math.min(terminal(a),a.progress+Math.max(2,a.speed*dt+1));d+=.1){if(crossingContains(agentPose(a,d),l,Math.max(a.width,a.length)/2+.05)){gate=Math.min(gate,Math.max(a.progress,d-.2));a.blockReason='行人紅燈';break}}}}if(a.metric!=='pedestrian')for(let cross of vehicleBlocks(a)){if(a.progress>cross.end+.001)continue;if(a.progress>=cross.start){insideCrossing=true;continue}let stop=Math.max(0,cross.start-.25),d=stop-a.progress;if(d>Math.max(20,a.speed*a.speed/6+6))break;let end=Math.min(terminal(a),cross.end+Math.max(.6,(behavior[a.type]?.gap||.55)+.5)),obstacle=null;let occupied=agents.find(b=>b!==a&&b.metric==='pedestrian'&&crossingGeometry.some(l=>cross.ids.includes(l.crossingId||l.id)&&(occupyingCrossing(b,l)||pedRequests.get(l.id)===b)));if(occupied)obstacle=occupied;for(let t=Math.max(a.progress,stop);t<=end+.001&&!obstacle;t+=.25){let q=shiftPose(agentPose(a,Math.min(t,end)),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,.12))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02))}if(!obstacle){let q=shiftPose(agentPose(a,end),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,.12))}if(obstacle){gate=Math.min(gate,Math.max(a.progress,stop));a.blockReason=obstacle.metric==='pedestrian'?'行人穿越':'穿越道後空間不足';a.blockerId=obstacle.id;yieldSteps++;break}}
