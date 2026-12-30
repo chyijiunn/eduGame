@@ -245,7 +245,7 @@ def exercise(browser, root, w, h, baseline, corner=False):
 
     page.goto(BASE + 'index.html')
     page.wait_for_function('!!window.driveLab')
-    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.933.7')
+    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.934')
     page.evaluate('data => driveLab.load(data)', fixture(corner))
     page.wait_for_function('!driveLab.scene.empty')
     page.evaluate('driveLab.pause(true); car.x=car.z=0')
@@ -255,7 +255,7 @@ def exercise(browser, root, w, h, baseline, corner=False):
     page.wait_for_url(BASE + 'cruxflow/index.html')
     page.wait_for_function('!!window.PBFCruxFlow && !document.querySelector("#pj").hidden')
     assert page.evaluate('!!CruxTransfer.token() && cruxPayload.graph.nodes instanceof Map')
-    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.933.7')
+    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.934')
     activate('#pj-build')
     page.wait_for_function('PBFCruxFlow.running && PBFCruxFlow.simulation.elapsed>0')
     assert page.evaluate('PBFCruxFlow.pedestrianMode') == 'crossing'
