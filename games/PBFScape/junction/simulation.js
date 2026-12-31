@@ -186,11 +186,78 @@ const crossingGeometry=crossingLinks(j),blockCache=new WeakMap;
 function vehicleBlocks(a){let w=a.width;if(narrowType(a)){for(let span of a.route.spans||[]){let lane=laneIndex.get(span.id);if(lane)w=Math.max(w,Math.min(lane.width||w,a.width+2*(a.width+.12)))}}let key=[a.type,a.length,w].join(':'),cache=blockCache.get(a.route);if(!cache){cache=new Map;blockCache.set(a.route,cache)}if(!cache.has(key))cache.set(key,crossingBlocks(a.route,crossingGeometry,a,w));return cache.get(key)}
 function approachFor(a,z){let d=(z.stop??z.start)-a.length/2-.3;for(let b of vehicleBlocks(a))if(d>=b.start-.3&&d<=b.end+.35)d=Math.min(d,b.start-.25);return d}
 function clearanceEnd(a,z){let end=z.end+a.length/2+.4;for(let b of vehicleBlocks(a))if(b.start<=end+.5&&b.end>end&&b.end>=z.start)end=b.end+.4;return end}
-const reservationKey=z=>JSON.stringify([z.nodeId,z.movementId]);
-function heldKey(key){let a=agents.find(a=>a.id===reservations.get(key)),z=a?.route.zones?.find(z=>reservationKey(z)===key&&a.progress<=clearanceEnd(a,z));return a&&z?{a,z}:null}
+// A movement can contain several cars. Each tail must clear before the next phase.
+const reservationKey=(z,a)=>JSON.stringify([z.nodeId,z.movementId,a.id]);
+const brakingForYellow=new WeakMap;
+const departures=new WeakMap;
+// Use one path for the admission sweep and the actual departure. Preserve
+// the packed position until the rear clears the adjacent stopped rider.
+// If the approach is too short to merge, keep the conservative centre check.
+function departurePath(a,z,approach){
+ if(!narrowType(a)||!a.lateral)return null;
+ const old=departures.get(a);
+ if(old?.zone===z)return old;
+ const hold=Math.max(approach,a.progress)+Math.max(a.length+.25,2.4);
+ if(z.start-hold<Math.max(1,Math.abs(a.lateral)*2.5))return null;
+ return {zone:z,offset:a.lateral,hold,end:z.start};
+}
+function departureOffset(plan,d){
+ return plan?plan.offset*clamp((plan.end-d)/(plan.end-plan.hold),0,1):0;
+}
+// Only a stopped parallel neighbour at a verified lateral gap can use
+// the queue clearance. Keep the full preview buffer in the conflict area.
+function packedGap(a,q,b){
+ if(!narrowType(a)||!narrowType(b)||b.speed>=.2||Math.cos(q.yaw-b.pose.yaw)<.99999)return .12;
+ const offset=(q.x-b.pose.x)*Math.cos(q.yaw)-(q.z-b.pose.z)*Math.sin(q.yaw);
+ const gap=clearance(a,b);
+ return Math.abs(offset)>=(a.width+b.width)/2+gap-1e-7?gap:.12;
+}
+function heldKey(key){let a=agents.find(a=>a.id===reservations.get(key)),z=a?.route.zones?.find(z=>reservationKey(z,a)===key&&a.progress<=clearanceEnd(a,z));return a&&z?{a,z}:null}
 function heldZones(node){return [...reservations.keys()].map(heldKey).filter(h=>h&&h.z.nodeId===node)}
 function heldZone(node){return heldZones(node)[0]||null}
-function committed(a,z){let normal=(z.stop??z.start)-a.length/2-.3,approach=approachFor(a,z);return a.progress>approach+(approach<normal-1e-6?.15:.35)}
+function committed(a,z){
+ // Buffer before the paint is for braking only. Release an advance booking
+ // on yellow unless the bumper has crossed, or we must clear a zebra.
+ const line=(z.stop??z.start)-a.length/2;
+ if(a.progress>line+1e-7)return true;
+ const approach=approachFor(a,z);
+ return approach<line-.3-1e-6&&a.progress>=approach+.25-1e-7;
+}
+// Returns the rear bumper of a moving leader in this route's coordinates.
+// Trips may have different starting points but share the same lane connector.
+function leaderRear(a,z,b){
+ if(b===a||b.metric==='pedestrian'||b.fallen||b.speed<.2||!(b.target>0))return Infinity;
+ const other=b.route.zones?.find(q=>q.nodeId===z.nodeId&&q.movementId===z.movementId);
+ if(!other)return Infinity;
+ const rear=z.start+(b.progress-other.start)-b.length/2;
+ return rear>=a.progress+a.length/2+clearance(a,b)?rear:Infinity;
+}
+function exitRoom(a,z,clear,leaders){
+ // Check storage for the whole queue, including a car that has just
+ // released its reservation but has yet to leave room for the next one.
+ let end=clear+Math.max(.6,(behavior[a.type]?.gap||.55)+.1);
+ const ahead=[];
+ for(const b of agents){
+   const rear=leaderRear(a,z,b);
+   if(Number.isFinite(rear))ahead.push({rear,b});
+ }
+ ahead.sort((l,r)=>l.rear-r.rear);
+ for(const {rear,b} of ahead){
+   if(rear>end+a.length/2+.12||end>=terminal(a))break;
+   leaders.add(b);
+   end+=b.length+(behavior[b.type]?.gap||.55);
+ }
+ return Math.min(terminal(a),end);
+}
+function yellowCap(a,z,d,dt,color){
+ if(d<=0||a.speed<=0)return Infinity;
+ if(color==='yellow'&&d<=Math.max(35,3*a.speed+a.speed*a.speed/6))
+   brakingForYellow.set(a,z);
+ if(brakingForYellow.get(a)!==z)return Infinity;
+ // Begin braking this tick. Preserve that profile through all-red and red.
+ // The very last substep is clipped to the stand-off by the position gate.
+ return d<=a.speed*dt?a.speed:a.speed-a.speed*a.speed*dt/(2*d);
+}
 // A single stateful phase controller for fixed and manual strategies. Actions request a phase, never write lamps.
 const phaseNodes=new Map,usedModes=new Set,phaseEvents=[],trafficEvents=[],eventLog=[],performance={},initialBaseline=settings.baseline||null;let baseline=initialBaseline;let signalMode=['manual',...automaticModes].includes(settings.signalMode)?settings.signalMode:'fixed',vehicleMix=normalizeMix(settings.vehicleMix||j.controlConfig?.vehicleMix),pedMix=normalizePedMix(settings.pedMix||j.controlConfig?.pedMix),timings={...(j.controlConfig?.timings||{}),...(settings.timings||{})},plan=[],planKey='';
 let detectorSettings={...(j.controlConfig?.detectors||{}),...(settings.detectors||{})},pedPolicies={...(j.controlConfig?.pedPolicies||{}),...(settings.pedPolicies||{})},fixedPhases={...(j.controlConfig?.fixedPhases||{}),...(settings.fixedPhases||{})},hurry=settings.hurry!==false,detectors=new Map;
@@ -1069,27 +1136,99 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
    }
  }}
  let grid=new Map,cell=12,key=(p)=>Math.floor(p.x/cell)+','+Math.floor(p.z/cell);function put(a){let k=key(a.pose);if(!grid.has(k))grid.set(k,new Set);grid.get(k).add(a)}agents.forEach(put);function near(p){let out=new Set,x=Math.floor(p.x/cell),z=Math.floor(p.z/cell);for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++)for(let a of grid.get((x+i)+','+(z+k))||[])out.add(a);return out}
- for(let a of [...agents].sort((a,b)=>b.progress-a.progress||a.id-b.id)){if(a.fallen){grid.get(key(a.pose))?.delete(a);advanceFall(a,dt);put(a);continue}a.blockReason=null;a.blockerId=null;let p=a.pose,neighbors=[...near(p)].filter(b=>b!==a);if(a.areaWalk){grid.get(key(p))?.delete(a);a.waitingCrossing=null;pedestrianAreaStep(a,neighbors,dt);put(a);continue}considerLaneChange(a,neighbors);let gap=Infinity,lead=0;for(let b of neighbors){let dx=b.pose.x-p.x,dz=b.pose.z-p.z,along=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),lat=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));if(Math.abs(b.pose.y-p.y)<1.5&&(b.metric==='pedestrian'||Math.cos(b.pose.yaw-p.yaw)>.7)&&along>0&&lat<(a.width+b.width)/2+clearance(a,b)&&along<gap+(a.length+b.length)/2){gap=Math.max(.05,along-(a.length+b.length)/2);lead=b.speed}}// Movement reservations retain whole-node exclusion unless the two movements are certified compatible.
- let gate=Infinity,insideCrossing=false;if(a.metric==='pedestrian'&&!a.areaWalk){for(let l of crossingGeometry){if(pedestrianSignal(l)!=='red'||occupyingCrossing(a,l))continue;for(let d=a.progress;d<=Math.min(terminal(a),a.progress+Math.max(2,a.speed*dt+1));d+=.1){if(crossingContains(agentPose(a,d),l,Math.max(a.width,a.length)/2+.05)){gate=Math.min(gate,Math.max(a.progress,d-.2));a.blockReason='行人紅燈';break}}}}if(a.metric!=='pedestrian')for(let cross of vehicleBlocks(a)){if(a.progress>cross.end+.001)continue;if(a.progress>=cross.start){insideCrossing=true;continue}let stop=Math.max(0,cross.start-.25),d=stop-a.progress;if(d>Math.max(20,a.speed*a.speed/6+6))break;let end=Math.min(terminal(a),cross.end+Math.max(.6,(behavior[a.type]?.gap||.55)+.5)),obstacle=null;let occupied=agents.find(b=>b!==a&&b.metric==='pedestrian'&&crossingGeometry.some(l=>cross.ids.includes(l.crossingId||l.id)&&(occupyingCrossing(b,l)||pedRequests.get(l.id)===b)));if(occupied)obstacle=occupied;for(let t=Math.max(a.progress,stop);t<=end+.001&&!obstacle;t+=.25){let q=shiftPose(agentPose(a,Math.min(t,end)),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,.12))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02))}if(!obstacle){let q=shiftPose(agentPose(a,end),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,.12))}if(obstacle){gate=Math.min(gate,Math.max(a.progress,stop));a.blockReason=obstacle.metric==='pedestrian'?'行人穿越':'穿越道後空間不足';a.blockerId=obstacle.id;yieldSteps++;break}}
- if(a.metric!=='pedestrian')for(let z of a.route.zones||[]){let approach=approachFor(a,z),clear=clearanceEnd(a,z);if(a.progress>clear){if(reservations.get(reservationKey(z))===a.id)reservations.delete(reservationKey(z));continue}let d=approach-a.progress;let group=j.signalGroups.find(g=>g.enabled&&g.movementIds?.includes(z.movementId)),red=group?effectiveSignal(group,z.movementId)!=='green':enabledGroups(z.nodeId).length>0;if(reservations.get(reservationKey(z))===a.id){if(red&&!committed(a,z)){reservations.delete(reservationKey(z))}else continue;}if(gate<approach-1e-6)break;if(red){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='紅燈';yieldSteps++;break}if(d>Math.max(2,a.speed*dt+1)){gate=Math.min(gate,Math.max(a.progress,approach));break;}let circulating=z.roundaboutEntry&&agents.some(b=>b!==a&&b.metric!=='pedestrian'&&!b.fallen&&b.route.zones?.some(q=>q.nodeId===z.nodeId&&q.roundaboutThrough&&q.start-b.progress<Math.max(6,b.speed*2)&&q.end+b.length/2>b.progress));if(circulating){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='圓環讓行';yieldSteps++;break}let owner=heldZones(z.nodeId).find(h=>h.a!==a&&(!group||!compatible(z.nodeId,z.movementId,h.z.movementId)))?.a.id;if(owner!=null){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='路口預約等待';a.blockerId=owner;yieldSteps++;break}
- let obstacle=null;const end=Math.min(terminal(a),clear+.6),start=Math.max(a.progress,approach); // validate the complete swept path, not only a single exit sample
- for(let t=start;t<=end+.001&&!obstacle;t+=.35){let q=agentPose(a,Math.min(t,end));
- // A two-wheeler can leave a side-by-side queue at its actual
- // packing clearance. Keep the full sweep buffer for turns and exits.
- const packed=t<z.start&&narrowType(a);
- function approachGap(b){
-   if(!packed||!narrowType(b)||b.speed>=.2||Math.cos(q.yaw-b.pose.yaw)<.99999)return .12;
-   let offset=(q.x-b.pose.x)*Math.cos(q.yaw)-(q.z-b.pose.z)*Math.sin(q.yaw);
-   let required=(a.width+b.width)/2+clearance(a,b);
-   // Both the current lateral position and the centred position must fit,
-   // with the neighbour staying on the same side throughout the merge.
-   return Math.abs(offset)>=required&&(offset+(a.lateral||0))*Math.sign(offset)>=required?clearance(a,b):.12;
+ for(let a of [...agents].sort((a,b)=>b.progress-a.progress||a.id-b.id)){if(a.fallen){grid.get(key(a.pose))?.delete(a);advanceFall(a,dt);put(a);continue}a.blockReason=null;a.blockerId=null;a.blockSection=null;let p=a.pose,neighbors=[...near(p)].filter(b=>b!==a);if(a.areaWalk){grid.get(key(p))?.delete(a);a.waitingCrossing=null;pedestrianAreaStep(a,neighbors,dt);put(a);continue}considerLaneChange(a,neighbors);let gap=Infinity,lead=0,front=null;for(let b of neighbors){let dx=b.pose.x-p.x,dz=b.pose.z-p.z,along=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),lat=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));if(Math.abs(b.pose.y-p.y)<1.5&&(b.metric==='pedestrian'||Math.cos(b.pose.yaw-p.yaw)>.7)&&along>0&&lat<(a.width+b.width)/2+clearance(a,b)&&along<gap+(a.length+b.length)/2){gap=Math.max(.05,along-(a.length+b.length)/2);lead=b.speed;front=b}}// Movement reservations retain whole-node exclusion unless the two movements are certified compatible.
+ let gate=Infinity,insideCrossing=false;if(a.metric==='pedestrian'&&!a.areaWalk){for(let l of crossingGeometry){if(pedestrianSignal(l)!=='red'||occupyingCrossing(a,l))continue;for(let d=a.progress;d<=Math.min(terminal(a),a.progress+Math.max(2,a.speed*dt+1));d+=.1){if(crossingContains(agentPose(a,d),l,Math.max(a.width,a.length)/2+.05)){gate=Math.min(gate,Math.max(a.progress,d-.2));a.blockReason='行人紅燈';break}}}}if(a.metric!=='pedestrian')for(let cross of vehicleBlocks(a)){if(a.progress>cross.end+.001)continue;if(a.progress>=cross.start){insideCrossing=true;continue}let stop=Math.max(0,cross.start-.25),d=stop-a.progress;if(d>Math.max(20,a.speed*a.speed/6+6))break;let end=Math.min(terminal(a),cross.end+Math.max(.6,(behavior[a.type]?.gap||.55)+.5)),obstacle=null;let occupied=agents.find(b=>b!==a&&b.metric==='pedestrian'&&crossingGeometry.some(l=>cross.ids.includes(l.crossingId||l.id)&&(occupyingCrossing(b,l)||pedRequests.get(l.id)===b)));if(occupied)obstacle=occupied;for(let t=Math.max(a.progress,stop);t<=end+.001&&!obstacle;t+=.25){let q=shiftPose(agentPose(a,Math.min(t,end)),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,packedGap(a,q,b)))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02))}if(!obstacle){let q=shiftPose(agentPose(a,end),a.lateral||0);obstacle=[...near(q)].find(b=>b!==a&&collides(a,q,b,b.pose,packedGap(a,q,b)))}if(obstacle){gate=Math.min(gate,Math.max(a.progress,stop));a.blockReason=obstacle.metric==='pedestrian'?'行人穿越':'穿越道後空間不足';a.blockerId=obstacle.id;yieldSteps++;break}}
+ let brakingCap=Infinity;
+ if(a.metric!=='pedestrian')for(const z of a.route.zones||[]){
+   const approach=approachFor(a,z),clear=clearanceEnd(a,z),key=reservationKey(z,a);
+   if(a.progress>clear){reservations.delete(key);continue}
+   const d=approach-a.progress;
+   const group=j.signalGroups.find(g=>g.enabled&&g.movementIds?.includes(z.movementId));
+   const color=group?effectiveSignal(group,z.movementId):enabledGroups(z.nodeId).length?'red':'off';
+   const stop=color!=='green'&&color!=='off';
+   if(!stop&&brakingForYellow.get(a)===z)brakingForYellow.delete(a);
+   if(reservations.has(key)){
+     if(committed(a,z))continue;
+     // A green booking is provisional. Recheck the exit before crossing.
+     reservations.delete(key);
+     if(departures.get(a)?.zone===z)departures.delete(a);
+   }
+   if(gate<approach-1e-6)break;
+   if(stop){
+     gate=Math.min(gate,Math.max(a.progress,approach));
+     brakingCap=yellowCap(a,z,d,dt,color);
+     a.blockReason=color==='yellow'?'黃燈減速':'紅燈';yieldSteps++;break;
+   }
+   const book=d<=Math.max(2,a.speed*dt+1);
+   // Preview within stopping distance, but don't reserve a distant light.
+   // No virtual stop at a green light with a clear path.
+   if(!book){
+     if(!group){gate=Math.min(gate,approach);break}
+     if(d>Math.max(3,a.speed*a.speed/6+a.speed*.5+1))break;
+   }
+   const circulating=z.roundaboutEntry&&agents.some(b=>b!==a&&b.metric!=='pedestrian'&&!b.fallen&&b.route.zones?.some(q=>q.nodeId===z.nodeId&&q.roundaboutThrough&&q.start-b.progress<Math.max(6,b.speed*2)&&q.end+b.length/2>b.progress));
+   if(circulating){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='圓環讓行';yieldSteps++;break}
+   const through=group&&!z.roundaboutEntry&&!z.roundaboutThrough&&movementById.get(z.movementId)?.turn==='through';
+   const leaders=new Set;
+   let owner=null;
+   for(const h of heldZones(z.nodeId)){
+     if(h.a===a||group&&compatible(z.nodeId,z.movementId,h.z.movementId))continue;
+     if(through&&h.z.movementId===z.movementId&&Number.isFinite(leaderRear(a,z,h.a)))continue;
+     owner=h.a;break;
+   }
+   if(owner){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='路口預約等待';a.blockerId=owner.id;yieldSteps++;break}
+   // Keep enough downstream room for each moving leader still in the
+   // junction. They follow IDM and the normal body sweep at every tick.
+   // Neither a standing queue nor a different trajectory gets this exemption.
+   let obstacle=null,section=null;
+   const departure=departurePath(a,z,approach);
+   const end=through?exitRoom(a,z,clear,leaders):Math.min(terminal(a),clear+.6);
+   const start=Math.max(a.progress,approach);
+   // Cull once per preview. Distance along the path bounds displacement
+   // from the midpoint even on a bend. The fine sweep still uses oriented
+   // bodies at 35 cm intervals and the exact downstream endpoint.
+   const middle=agentPose(a,(start+end)/2);
+   const reach=Math.abs(end-start)/2+Math.hypot(a.width,a.length)/2+.12+Math.abs(departure?.offset||0);
+   const nearby=b=>Math.hypot(b.pose.x-middle.x,b.pose.z-middle.z)<=
+     reach+Math.hypot(b.width,b.fallen?Math.max(b.height,b.length):b.length)/2;
+   const traffic=agents.filter(b=>b!==a&&b.metric!=='pedestrian'&&nearby(b)&&
+     !leaders.has(b));
+   const posts=facilities.filter(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&nearby(b));
+   for(let t=start;!obstacle&&(traffic.length||posts.length);t+=.35){
+     const d=Math.min(t,end),base=agentPose(a,d);
+     const q=departure?shiftPose(base,departureOffset(departure,d)):base;
+     obstacle=traffic.find(b=>collides(a,q,b,b.pose,d<z.start?packedGap(a,q,b):.12))||
+       posts.find(b=>collides(a,q,b,b.pose,.02));
+     if(obstacle)section=d<z.start?'入口匯入':d<=z.end?'路口內路徑':'出口車道';
+     if(t>=end)break;
+   }
+   if(obstacle){
+     gate=Math.min(gate,Math.max(a.progress,approach));
+     a.blockSection=section;
+     a.blockReason=obstacle.metric==='facility'?'設施阻擋轉彎':'轉彎／出口空間不足';
+     a.blockerId=obstacle.id;yieldSteps++;break;
+   }
+   if(!book)break;
+   if(departure&&!departures.has(a))departures.set(a,departure);
+   reservations.set(key,a.id);
  }
- obstacle=[...near(q)].find(b=>b!==a&&b.metric!=='pedestrian'&&collides(a,q,b,b.pose,approachGap(b)))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));}if(!obstacle){let q=agentPose(a,end);obstacle=[...near(q)].find(b=>b!==a&&b.metric!=='pedestrian'&&collides(a,q,b,b.pose,.12));}
- if(!obstacle)reservations.set(reservationKey(z),a.id);else {gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason=obstacle.metric==='facility'?'設施阻擋轉彎':'轉彎／出口空間不足';a.blockerId=obstacle.id;yieldSteps++;break}}
- let social=a.metric==='pedestrian'?socialForce(a,neighbors,dt):null,lateral=(social&&gate<=a.progress+.02?(a.lateral||0):social?.offset)??(insideCrossing?(a.lateral||0):packing(a,neighbors,gate)),baseTarget=a.metric==='pedestrian'?Math.min(pedHurry(a,crossingGeometry.find(l=>occupyingCrossing(a,l))), (social?.target??a.target)*(pedHurry(a,crossingGeometry.find(l=>occupyingCrossing(a,l)))/Math.max(.1,a.target))):social?.target??a.target,target=Number.isFinite(gate)?Math.max(.1,Math.min(baseTarget,Math.sqrt(Math.max(0,2*3*(gate-a.progress))))):baseTarget,accel=(behavior[a.type]||behavior.car).a,acc=idm(a.type,a.speed,target,gap,lead),speed=clamp(a.speed+clamp(acc,-6,accel)*dt,0,target),next=Math.max(a.progress,Math.min(terminal(a),gate,a.progress+speed*dt)),np=shiftPose(agentPose(a,next),lateral);let bad=false,contact=null;for(let k=1,steps=Math.max(1,Math.ceil(Math.max(next-a.progress,Math.abs(lateral-(a.lateral||0)))/.12));k<=steps;k++){let q=k===steps?np:shiftPose(agentPose(a,a.progress+(next-a.progress)*k/steps),(a.lateral||0)+(lateral-(a.lateral||0))*k/steps);let hit=neighbors.find(b=>collides(a,q,b,b.pose))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));if(hit){bad=true;a.blockerId=hit.id;a.blockReason=hit.metric==='facility'?'設施碰撞':hit.metric==='pedestrian'?'行人避碰':'個體碰撞';if(a.metric!=='pedestrian'&&!contact){let real=neighbors.find(b=>b.metric==='pedestrian'&&!b.fallen&&collides(a,q,b,b.pose,0));if(real)contact=real}if(!contact&&hit.metric!=='pedestrian')break}}if(!bad){grid.get(key(p))?.delete(a);a.progress=next;a.pose=np;a.lateral=lateral;if(social)a.lateralV=gate<=a.progress+.02?0:social.vel;a.speed=next>=gate-1e-6?0:speed;put(a)}else{if(contact&&speed>1.5&&next>a.progress){fall(contact,{pose:p,speed});incidents++}a.speed=0;blocked++}if(a.speed<.2){if(insideCrossing)a.blockReason='穿越道內受阻：'+(a.blockReason||'前方安全空間不足');a.blockReason??=Number.isFinite(gap)?'前車等待':'低速／起步';a.wait+=dt;wait+=dt}}
+ let social=a.metric==='pedestrian'?socialForce(a,neighbors,dt):null,lateral=(social&&gate<=a.progress+.02?(a.lateral||0):social?.offset)??(insideCrossing?(a.lateral||0):packing(a,neighbors,gate)),baseTarget=a.metric==='pedestrian'?Math.min(pedHurry(a,crossingGeometry.find(l=>occupyingCrossing(a,l))), (social?.target??a.target)*(pedHurry(a,crossingGeometry.find(l=>occupyingCrossing(a,l)))/Math.max(.1,a.target))):social?.target??a.target,target=Number.isFinite(gate)?Math.max(.1,Math.min(baseTarget,Math.sqrt(Math.max(0,2*3*(gate-a.progress))))):baseTarget,accel=(behavior[a.type]||behavior.car).a,acc=idm(a.type,a.speed,target,gap,lead),speed=Math.min(brakingCap,clamp(a.speed+clamp(acc,-6,accel)*dt,0,target)),next=Math.max(a.progress,Math.min(terminal(a),gate,a.progress+speed*dt));
+ const plan=departures.get(a);
+ if(plan){
+   // Match the lateral slew limit of packing, including on short approaches.
+   const step=.065*(plan.end-plan.hold)/Math.abs(plan.offset);
+   const limit=Math.max(plan.hold,a.progress)+step;
+   if(next>limit&&limit<plan.end){next=limit;speed=(next-a.progress)/dt}
+   lateral=departureOffset(plan,next);
+ }
+ const np=shiftPose(agentPose(a,next),lateral);let bad=false,contact=null;for(let k=1,steps=Math.max(1,Math.ceil(Math.max(next-a.progress,Math.abs(lateral-(a.lateral||0)))/.12));k<=steps;k++){let q=k===steps?np:shiftPose(agentPose(a,a.progress+(next-a.progress)*k/steps),(a.lateral||0)+(lateral-(a.lateral||0))*k/steps);let hit=neighbors.find(b=>collides(a,q,b,b.pose))||facilities.find(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));if(hit){bad=true;a.blockerId=hit.id;a.blockReason=hit.metric==='facility'?'設施碰撞':hit.metric==='pedestrian'?'行人避碰':'個體碰撞';if(a.metric!=='pedestrian'&&!contact){let real=neighbors.find(b=>b.metric==='pedestrian'&&!b.fallen&&collides(a,q,b,b.pose,0));if(real)contact=real}if(!contact&&hit.metric!=='pedestrian')break}}if(!bad){grid.get(key(p))?.delete(a);a.progress=next;a.pose=np;a.lateral=lateral;if(plan&&next>=plan.end)departures.delete(a);if(social)a.lateralV=gate<=a.progress+.02?0:social.vel;a.speed=next>=gate-1e-6?0:speed;put(a)}else{if(contact&&speed>1.5&&next>a.progress){fall(contact,{pose:p,speed});incidents++}a.speed=0;blocked++}if(a.speed<.2){if(insideCrossing)a.blockReason='穿越道內受阻：'+(a.blockReason||'前方安全空間不足');if(!a.blockReason&&front)a.blockerId=front.id;a.blockReason??=Number.isFinite(gap)?'前車等待':'低速／起步';a.wait+=dt;wait+=dt}}
  // Continuous low-speed seconds use the model clock, never UI wall time or cumulative wait.
- for(const a of agents)if(a.metric==='pedestrian'){
+ for(const a of agents)if(a.metric!=='pedestrian'){
+   a.queueSeconds=a.speed<.2?(a.queueSeconds||0)+dt:0;
+   const reason=a.queueSeconds?[a.blockReason,a.blockSection,a.blockerId].join('|'):null;
+   a.reasonSeconds=reason?dt+(reason===a.slowReason?(a.reasonSeconds||0):0):0;
+   a.slowReason=reason;
+ }else{
    a.queueSeconds=!a.fallen&&a.speed<.2?(a.queueSeconds||0)+dt:0;
    const reason=a.queueSeconds?a.blockReason:null;
    a.reasonSeconds=!a.queueSeconds?0:dt+(reason===a.slowReason?(a.reasonSeconds||0):0);
