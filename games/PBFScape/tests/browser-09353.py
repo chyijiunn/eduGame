@@ -247,7 +247,7 @@ def exercise(browser, root, width, height, legacy):
     click('#pj-launch')
     build()
     result['version']=page.evaluate('PBFCruxVersion.version')
-    assert result['version']==('0.935.3' if legacy else '0.935.4')
+    assert result['version']==('0.935.3' if legacy else '0.935.5')
     result['renderer']=page.evaluate('PBFCruxFlow.renderer.state')
     assert page.evaluate("PBFCruxFlow.snapshot.trafficMode==='permissive' && PBFCruxFlow.snapshot.lanes.length===8")
     for kind,mode in [('left','maxpressure'),('through','mpc')]:
@@ -338,7 +338,7 @@ def upgrade(browser, source, old):
     states=[state()]
     current=source
     p.reload()
-    build('0.935.4')
+    build('0.935.5')
     states.append(state())
     for key in ['traffic-rule','road-width','road-width','traffic-rule']:
         expand('#pj-sim-section')

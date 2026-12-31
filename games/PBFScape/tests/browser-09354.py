@@ -49,6 +49,7 @@ OBSERVE_MAP = r"""()=>{
  const c=document.getElementById('pj-canvas').getContext('2d');
  const arc=c.arc,fillText=c.fillText;
  window.drawLog=[];
+ window.lampLog=[];const actual=c.fill;c.fill=function(...args){if(['#ffb000','#834812'].includes(this.fillStyle))lampLog.push(this.fillStyle);return actual.apply(this,args)};
  let color='';
  c.arc=function(x,y,r,...args){
     if(r===4)color=this.fillStyle;
@@ -257,6 +258,7 @@ def exercise(browser, root, width, height, legacy):
         else:
             page.keyboard.press('Escape')
         page.wait_for_function('o=>document.querySelector("#pj-drawer").inert!==o', arg=show)
+        page.locator('#pj-drawer').evaluate('async e=>await Promise.all(e.getAnimations().map(a=>a.finished.catch(()=>{})))')
 
     def expand(selector):
         if not page.locator(selector).evaluate('e=>e.open'):
@@ -304,7 +306,7 @@ def exercise(browser, root, width, height, legacy):
     click('#pj-launch')
     build()
     result['version']=page.evaluate('PBFCruxVersion.version')
-    assert result['version']==('0.935.3' if legacy else '0.935.4')
+    assert result['version']==('0.935.3' if legacy else '0.935.5')
     result['renderer']=page.evaluate('PBFCruxFlow.renderer.state')
     assert page.evaluate("PBFCruxFlow.snapshot.trafficMode==='permissive' && PBFCruxFlow.snapshot.lanes.length===10")
     switch('fixed')
@@ -314,6 +316,9 @@ def exercise(browser, root, width, height, legacy):
     print('green',observed,flush=True)
     page.wait_for_function('drawLog.length>=4')
     messages=[]
+    if not legacy:
+        assert page.evaluate("lampLog.includes('#ffb000') && document.body.textContent.includes('Huber Loss')")
+        result['amber']=page.evaluate('lampLog.length')
     for index in (0,2):
         xy=page.evaluate("""i=>{
             const r=document.querySelector('#pj-canvas').getBoundingClientRect();
@@ -355,6 +360,14 @@ def exercise(browser, root, width, height, legacy):
         assert queue['firstEntry']['1']<queue['firstEntry']['3']
     click('#pj-quick-reset')
     assert page.evaluate('testSim.agents.length===0&&testSim.stats().elapsed===0')
+    if not legacy:
+        page.evaluate(QUEUE,False)
+        page.evaluate("lampLog.length=0")
+        click('#pj-quick-run')
+        page.wait_for_function("lampLog.includes('#ffb000') && lampLog.includes('#834812')",timeout=10000)
+        click('#pj-quick-run')
+        result['flash']=page.evaluate('Array.from(new Set(lampLog))')
+        click('#pj-quick-reset')
     drawer(True)
     click('#pj-back')
     page.wait_for_url(BASE+'index.html')
@@ -439,7 +452,7 @@ def upgrade(browser, source, old):
     states=[state()]
     current=source
     p.reload()
-    build('0.935.4')
+    build('0.935.5')
     states.append(state())
     # Re-open the older release to check that the saved checkpoint
     # still works and was not overwritten during the two-phase load.

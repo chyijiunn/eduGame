@@ -592,6 +592,26 @@ function stoppedAtFullExit(a,z,m){
 // Before a turn books the conflict area, give an approaching straight
 // vehicle priority. A car waiting behind a turner has no clear approach and
 // must not make both turners yield to each other's queues indefinitely.
+function intent(a){
+ if(!a||a.fallen||a.metric==='pedestrian')return null;
+ const z=a.route.zones?.find(z=>a.progress<=z.end+a.length/2);
+ if(!z)return null;
+ const turn=movementById.get(z.movementId)?.turn;
+ const side=turn==='left'?-1:turn==='right'?1:0;
+ const signal=side!==0&&(z.stop??z.start)-a.progress-a.length/2<=30;
+ return {turn,side,signal};
+}
+// A short discharge window for a moving queue, never an idle extension.
+// Called by the live controllers and the DQN training action mask alike.
+function discharging(node,p,cfg,d,age){
+ if(p.stage!=='green'||age>=Math.min(cfg.maxGreen,cfg.minGreen+8)-1e-6)return false;
+ const ids=phaseFor(node,p.active)?.movementIds;
+ if(!ids)return false;
+ const rows=d.measurements||[];
+ if(rows.some(m=>m.ped))return false;
+ const ready=rows.filter(m=>ids.includes(m.id)&&!d.blocked.includes(m.id)&&d.heads?.includes(m.id)&&m.free>=m.length);
+ return ready.some(m=>!m.queued&&m.eta<=2.5&&ready.some(b=>b.agent!==m.agent&&b.lane===m.lane&&b.dist>m.dist&&b.dist-m.dist<=20));
+}
 function priorityTraffic(a,z,group){
  if(j.trafficMode!=='permissive'||!group)return null;
  const m=movementById.get(z.movementId);
@@ -620,7 +640,12 @@ function priorityTraffic(a,z,group){
    if(compatible(z.nodeId,m.id,other.id))continue;
    // Do not stop a curbside turn for distant traffic in a separate exit.
    if(other.turn==='through'&&m.turn===nearTurn&&other.toLane!==m.toLane)continue;
-   if(d>Math.max(2.5,b.speed*3.5+.5))continue;
+   // A starting straight vehicle can reach the line even at zero initial
+   // speed. Use a bounded acceleration forecast for the conflict window.
+   const window=Math.min(4,3.5+Math.max(0,a.length-5)*.1);
+   const accel=Math.min(1.5,(behavior[b.type]||behavior.car).a);
+   const reachable=b.speed*window+.5*accel*Math.min(2,window)**2;
+   if(d>Math.max(2.5,reachable+.5))continue;
    if(other.turn==='through'&&stoppedAtFullExit(b,q,other))continue;
    return {vehicle:b,reason:other.turn==='through'?'轉彎禮讓直行':'轉彎禮讓先行車'};
  }
@@ -713,7 +738,10 @@ function detectorSample(node){let cfg=detectorConfig(node),d=detectors.get(node)
 while(d.frames.length&&d.frames[0].at<=elapsed+1e-6){let f=d.frames.shift();d.observed=f.ids;d.blocked=f.blocked;d.measurements=f.measurements;d.heads=f.heads;for(let id of f.ids){if(!d.calls.has(id))d.calls.set(id,elapsed);d.seen.set(id,elapsed)}updateDetectedWait(node,d,f);for(let [id,t] of d.seen)if(elapsed-t>Math.max(2,cfg.gap)){d.calls.delete(id);d.seen.delete(id)}}return d}
 function actuatedChoice(node,p){let cfg=detectorConfig(node),d=detectorSample(node),ps=nodePlan(node)?.phases||[],idsFor=q=>[...q.movementIds,...crossingGeometry.filter(l=>pedestrianNodes(l).includes(node)&&walkPhases(node,l).includes(q.id)).map(l=>'ped:'+l.id)],candidates=ps.concat(walkAvailable(node)?[{id:'@walk',movementIds:[]}]:[]).filter(q=>idsFor(q).some(id=>d.calls.has(id)&&!d.blocked.includes(id))),active=ps.find(q=>q.id===p.active),served=new Set(p.stage==='walk'?idsFor({id:'@walk',movementIds:[]}):active?idsFor(active):[]);let service=q=>idsFor(q).filter(id=>d.calls.has(id)&&!d.blocked.includes(id));let other=candidates.filter(q=>q.id!==p.active&&(p.stage!=='walk'||q.id!=='@walk')&&service(q).some(id=>!served.has(id)));let relevant=q=>service(q).filter(id=>!served.has(id)),oldest=q=>Math.min(...relevant(q).map(id=>d.calls.get(id)));let score=q=>{let age=elapsed-oldest(q);return (age>=cfg.maxWait?100000+age:age)+relevant(q).length*2};let choose=arr=>arr.slice().sort((a,b)=>score(b)-score(a)||b.movementIds.length-a.movementIds.length)[0]?.id??null;
 if(p.stage==='green'||p.stage==='walk'){let current=[...served].some(id=>d.observed.includes(id)&&!d.blocked.includes(id));if(current)d.lastActive=elapsed;let age=elapsed-p.since,min=p.stage==='walk'?7:cfg.minGreen,limit=p.stage==='walk'?Math.max(7,greenTime(node,'@walk')):cfg.maxGreen;if(age<min-1e-7)return p.stage==='walk'?'@walk':p.active;let next=choose(other);if(next&&(elapsed-d.lastActive>=cfg.gap||age>=limit||other.some(q=>elapsed-oldest(q)>=cfg.maxWait)))return next;if(!next&&elapsed-d.lastActive>=cfg.gap&&(cfg.rest==='red'||p.stage==='walk'))return null;return p.stage==='walk'?'@walk':p.active}if(p.stage==='red'){if(p.pendingSwitch&&p.target!=null){let q=candidates.find(q=>q.id===p.target);if(q)return p.target;}return choose(candidates)}return p.target}
-function advancedChoice(node,p){let cfg=detectorConfig(node),d=detectorSample(node),now=elapsed,age=now-p.since,active=p.stage==='walk'?'@walk':p.active,ps=(nodePlan(node)?.phases||[]).concat(walkAvailable(node)?[{id:'@walk',movementIds:[]}]:[]).map(q=>({...q,serviceIds:[...q.movementIds,...crossingGeometry.filter(l=>pedestrianNodes(l).includes(node)&&(q.id==='@walk'||walkPhases(node,l).includes(q.id))).map(l=>'ped:'+l.id)]}));let ms=d.measurements||[],head=new Set(d.heads||[]),blocked=[...new Set([...d.blocked,...ms.filter(m=>!m.ped&&!head.has(m.id)).map(m=>m.id)])],scores=pressureScores(ps,ms,blocked,strategySettings),has=q=>q.serviceIds.some(id=>!blocked.includes(id)&&(d.calls.has(id)||ms.some(m=>m.id===id&&m.eta<=strategySettings.horizon)));let candidates=ps.filter(has),other=candidates.filter(q=>q.id!==active&&q.serviceIds.some(id=>!ps.find(p=>p.id===active)?.serviceIds.includes(id)&&d.calls.has(id)&&!blocked.includes(id)));if(p.stage==='red'&&p.pendingSwitch&&p.target!=null)return p.target;let prior=strategyDiagnostics.get(node);if(prior&&prior.stage===p.stage&&prior.active===active&&now-prior.time<strategySettings.decision)return prior.target;let target=null,result=null;if(candidates.length){let urgent=other.filter(q=>q.serviceIds.some(id=>d.calls.has(id)&&!blocked.includes(id)&&now-d.calls.get(id)>=cfg.maxWait));let pool=urgent.length?urgent:(age>=cfg.maxGreen&&other.length?other:candidates);if(signalMode==='mpc'){result=predictivePlan(pool,ms,blocked,strategySettings,active,{age,min:p.stage==='walk'?7:cfg.minGreen,max:cfg.maxGreen});target=result.id;if(!pool.some(q=>q.id===target))target=null}if(target==null)target=pool.slice().sort((a,b)=>(scores.find(q=>q.id===b.id)?.score||0)-(scores.find(q=>q.id===a.id)?.score||0)||b.groupIds?.length-a.groupIds?.length||String(a.id).localeCompare(String(b.id)))[0]?.id??null}if((p.stage==='green'||p.stage==='walk')&&age<(p.stage==='walk'?7:cfg.minGreen))target=active;else if(target==null&&cfg.rest==='green'&&p.stage==='green')target=active;let record={time:now,stage:p.stage,active,target,scores,forecast:result,measurements:ms.length};strategyDiagnostics.set(node,record);strategyLog.push({nodeId:node,mode:signalMode,...record});if(strategyLog.length>2000)strategyLog.shift();return target}
+function advancedChoice(node,p){let cfg=detectorConfig(node),d=detectorSample(node),now=elapsed,age=now-p.since,active=p.stage==='walk'?'@walk':p.active,ps=(nodePlan(node)?.phases||[]).concat(walkAvailable(node)?[{id:'@walk',movementIds:[]}]:[]).map(q=>({...q,serviceIds:[...q.movementIds,...crossingGeometry.filter(l=>pedestrianNodes(l).includes(node)&&(q.id==='@walk'||walkPhases(node,l).includes(q.id))).map(l=>'ped:'+l.id)]}));let ms=d.measurements||[],head=new Set(d.heads||[]),blocked=[...new Set([...d.blocked,...ms.filter(m=>!m.ped&&!head.has(m.id)).map(m=>m.id)])],scores=pressureScores(ps,ms,blocked,strategySettings),has=q=>q.serviceIds.some(id=>!blocked.includes(id)&&(d.calls.has(id)||ms.some(m=>m.id===id&&m.eta<=strategySettings.horizon)));let candidates=ps.filter(has),other=candidates.filter(q=>q.id!==active&&q.serviceIds.some(id=>!ps.find(p=>p.id===active)?.serviceIds.includes(id)&&d.calls.has(id)&&!blocked.includes(id)));if(p.stage==='red'&&p.pendingSwitch&&p.target!=null)return p.target;let prior=strategyDiagnostics.get(node);if(prior&&prior.stage===p.stage&&prior.active===active&&now-prior.time<strategySettings.decision)return prior.target;let target=null,result=null;if(candidates.length){let urgent=other.filter(q=>q.serviceIds.some(id=>d.calls.has(id)&&!blocked.includes(id)&&now-d.calls.get(id)>=cfg.maxWait));let pool=urgent.length?urgent:(age>=cfg.maxGreen&&other.length?other:candidates);if(signalMode==='mpc'){result=predictivePlan(pool,ms,blocked,strategySettings,active,{age,min:p.stage==='walk'?7:cfg.minGreen,max:cfg.maxGreen});target=result.id;if(!pool.some(q=>q.id===target))target=null}if(target==null)target=pool.slice().sort((a,b)=>(scores.find(q=>q.id===b.id)?.score||0)-(scores.find(q=>q.id===a.id)?.score||0)||b.groupIds?.length-a.groupIds?.length||String(a.id).localeCompare(String(b.id)))[0]?.id??null}if((p.stage==='green'||p.stage==='walk')&&age<(p.stage==='walk'?7:cfg.minGreen))target=active;else if(target==null&&cfg.rest==='green'&&p.stage==='green')target=active;const extend=target!==active&&discharging(node,p,cfg,d,age)&&
+ !other.some(q=>q.serviceIds.some(id=>d.calls.has(id)&&now-d.calls.get(id)>=cfg.maxWait-strategySettings.decision));
+ if(extend)target=active;
+ let record={extend,time:now,stage:p.stage,active,target,scores,forecast:result,measurements:ms.length};strategyDiagnostics.set(node,record);strategyLog.push({nodeId:node,mode:signalMode,...record});if(strategyLog.length>2000)strategyLog.shift();return target}
 // Policies decide on the simulation clock. Other nodes retain their fixed plan.
 let policies=new Map;
 function modeFor(node){
@@ -799,7 +827,7 @@ function aiObservation(node){node=[...phaseNodes.keys()].find(n=>String(n)===Str
  // this green indefinitely if the physical exit is blocked.
  const grace=current.some(m=>m.ped&&m.age+1e-6>=cfg.maxWait&&m.age>=oldest-1e-6)
    ?Math.min(10,cfg.maxGreen):0;
- const hold=locked||((p.stage==='green'||p.stage==='walk')&&
+ const hold=locked||(!urgent&&!together&&oldest>=0&&oldest<cfg.maxWait-5&&discharging(node,p,cfg,d,age))||((p.stage==='green'||p.stage==='walk')&&
    age+1e-6<Math.max(p.stage==='walk'?7:cfg.minGreen,grace));
  let allowed=[true,...ages.map((v,i)=>!hold&&v>=0&&(!urgent||v>=oldest-1e-6)&&
    (!(retryWalk||together)||ps[i].id==='@walk'))];
@@ -1530,6 +1558,16 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
    const approach=approachFor(a,z),clear=clearanceEnd(a,z),key=reservationKey(z,a);
    if(a.progress>clear){reservations.delete(key);continue}
    const d=approach-a.progress;
+   const turn=movementById.get(z.movementId)?.turn;
+   if((turn==='left'||turn==='right')&&d<32){
+     for(const b of neighbors){
+       if(b.metric==='pedestrian'||b.fallen)continue;
+       const q=b.route.zones?.find(t=>t.nodeId===z.nodeId&&t.movementId===z.movementId);
+       if(!q||b.progress<approachFor(b,q))continue;
+       const room=b.progress-q.start-(a.progress-z.start)-(a.length+b.length)/2;
+       if(room>=0&&room<gap){gap=room;lead=b.speed;front=b}
+     }
+   }
    const group=j.signalGroups.find(g=>g.enabled&&g.movementIds?.includes(z.movementId));
    const color=group?effectiveSignal(group,z.movementId):enabledGroups(z.nodeId).length?'red':'off';
    const stop=color!=='green'&&color!=='off';
@@ -1560,12 +1598,24 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
      gate=Math.min(gate,Math.max(a.progress,approach));
      a.blockReason=priority.reason;a.blockerId=priority.vehicle.id;yieldSteps++;break;
    }
-   const through=group&&!z.roundaboutEntry&&!z.roundaboutThrough&&movementById.get(z.movementId)?.turn==='through';
+   const motion=movementById.get(z.movementId)?.turn;
+   const stream=group&&!z.roundaboutEntry&&!z.roundaboutThrough&&['through','left','right'].includes(motion);
+
    const leaders=new Set;
    let owner=null;
    for(const h of heldZones(z.nodeId)){
      if(h.a===a||group&&compatible(z.nodeId,z.movementId,h.z.movementId))continue;
-     if(through&&h.z.movementId===z.movementId&&Number.isFinite(leaderRear(a,z,h.a)))continue;
+     // A provisional request from behind cannot take the lane head's slot.
+     // The physical sweep below still checks the follower's actual footprint.
+     if(group&&!committed(h.a,h.z)&&movementById.get(h.z.movementId)?.fromLane===movementById.get(z.movementId)?.fromLane){
+       const back=approachFor(h.a,h.z)-h.a.progress-d;
+       if(back>1e-6||Math.abs(back)<=1e-6&&a.id<h.a.id){
+         reservations.delete(reservationKey(h.z,h.a));
+         if(departures.get(h.a)?.zone===h.z)departures.delete(h.a);
+         continue;
+       }
+     }
+     if(stream&&h.z.movementId===z.movementId&&Number.isFinite(leaderRear(a,z,h.a)))continue;
      if(group&&independentTurns(a,z,h.a,h.z))continue;
      owner=h.a;break;
    }
@@ -1575,7 +1625,7 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
    // Neither a standing queue nor a different trajectory gets this exemption.
    let obstacle=null,section=null;
    const departure=departurePath(a,z,approach);
-   const end=through?exitRoom(a,z,clear,leaders):Math.min(terminal(a),clear+.6);
+   const end=stream?exitRoom(a,z,clear,leaders):Math.min(terminal(a),clear+.6);
    const start=Math.max(a.progress,approach);
    // Cull once per preview. Distance along the path bounds displacement
    // from the midpoint even on a bend. The fine sweep still uses oriented
@@ -1640,6 +1690,6 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
  function refreshStopLine(sl){for(let a of agents){let changed=false;let zones=(a.route.zones||[]).map(z=>{if(z.stopLineId!==sl.id||!Number.isFinite(z.baseStop))return z;let next=z.baseStop-(sl.upstream||0);if(a.progress+a.length/2+.3<next&&a.progress+a.length/2+.3<z.stop){changed=true;return {...z,stop:next}}return z});if(changed)a.route={...a.route,zones}}alternativeCache.clear();vehicleRoutes=routeNetwork(j);refreshCrossSignals();}
  function evaluation(){let rows=Object.entries(performance).map(([id,x])=>({id,metric:id.split(':').at(-1),arrivals:x.arrivals||0,completed:x.completed||0,delay:(x.stoppedSeconds||0)+(x.boundarySeconds||0),boundary:x.boundarySeconds||0,spillback:x.spillbackSeconds||0}));let aggregate=rs=>({arrivals:rs.reduce((s,r)=>s+r.arrivals,0),completed:rs.reduce((s,r)=>s+r.completed,0),delay:rs.reduce((s,r)=>s+r.delay,0),boundary:rs.reduce((s,r)=>s+r.boundary,0),spillback:rs.reduce((s,r)=>s+r.spillback,0)}),vehicle=aggregate(rows.filter(r=>r.metric!=='pedestrian')),pedestrian=aggregate(rows.filter(r=>r.metric==='pedestrian')),d=rows.filter(r=>r.arrivals>0).map(r=>r.delay/r.arrivals),fairness=d.length?Math.max(...d)-Math.min(...d):0;let out={elapsed,vehicle,pedestrian,crossingService:crossingService(),fairness,unfinished:Math.max(requested-done,agents.length+[...backlog.values()].reduce((n,x)=>n+x,0)),rejected:unroutable,rows,incidents,unit:'agent seconds; stopped threshold vehicles 5 km/h, pedestrians 0.2 m/s; disparity of per-arrival stopped+boundary time'};let base=baseline?.result?.evaluation;if(base&&Math.abs(base.elapsed-elapsed)<.11){let ratio=(a,b,sign)=>b>0?sign*(a-b)/b:null;out.relative={vehicleDelay:ratio(vehicle.delay,base.vehicle.delay,-1),vehicleThroughput:ratio(vehicle.completed,base.vehicle.completed,1),pedestrianDelay:ratio(pedestrian.delay,base.pedestrian.delay,-1),pedestrianThroughput:ratio(pedestrian.completed,base.pedestrian.completed,1),fairness:ratio(fairness,base.fairness,-1),boundary:ratio(vehicle.boundary+pedestrian.boundary,base.vehicle.boundary+base.pedestrian.boundary,-1),spillback:ratio(vehicle.spillback,base.vehicle.spillback,-1),provisional:true};let values=Object.entries(out.relative).filter(([k,v])=>typeof v==='number'&&Number.isFinite(v)).map(([k,v])=>v);out.score=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;out.scoreCoverage=values.length+'/7';out.scoreMethod='Equal weight mean of defined relative improvements; not a calibrated reward';}return out}
 function stats(){return {crossingService:crossingService(),pedestrianMode,hour,day,elapsed,indoorEntered,indoorDeparted,indoorPopulation:[...indoor.values()].reduce((n,p)=>n+p.length,0),vehicleCounts:JSON.parse(JSON.stringify(vehicleCounts)),blockReasons:agents.filter(a=>a.speed<.2&&!a.fallen).reduce((m,a)=>(m[a.blockReason||'低速／起步']=(m[a.blockReason||'低速／起步']||0)+1,m),{}),signals:signalDiagnostics(),packed:agents.filter(a=>narrowType(a)&&Math.abs(a.lateral||0)>.06).length,geometryMode:settings.geometryMode||'simplified',laneChanges,meanCompletedPerHour:elapsed?done*3600/elapsed:0,meanActiveSpeed:agents.length?agents.reduce((n,a)=>n+a.speed,0)/agents.length:0,active:agents.length,done,spawned,requested,unroutable,unfit,yieldSteps,reservedNodes:new Set([...reservations.keys()].map(k=>JSON.parse(k)[0])).size,reservationCount:reservations.size,pedestrianActive:agents.filter(a=>a.metric==='pedestrian').length,fallen:agents.filter(a=>a.fallen).length,incidents,signalGroups:j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length).length,queued:[...backlog.values()].reduce((n,x)=>n+x,0),waitingSeconds:wait,blockedSteps:blocked,routableEntries:[...vehicleRoutes.values()].filter(x=>x.length).length,walkableEntries:[...pedRoutes.values()].filter(x=>x.length).length}}
- return {step,stats,evaluation,linkedSignals,aiObservation,aiRequest,aiStatus,aiShape,setPolicies,setBaseline(v){baseline=v},setStrategy,strategyConfig:()=>({...strategySettings}),roadStats,refreshStopLine,setPhaseEnabled,setDetector,detectorConfig,setPedPolicy,setHurry(v){hurry=!!v},setSignalMode,requestSignal,setTiming,setCycle,scheduleEvent,pedestrianSignal,pedestrianStatus,getPlan,get trafficEvents(){return trafficEvents.map(e=>({...e}))},movementState(g,id){return phaseState(g,id)},setVehicleMix(v){vehicleMix=normalizeMix(v)},setPedMix(v){pedMix=normalizePedMix(v)},exportControl(){return {schemaVersion:4,ai:aiStatus(),pedestrianMode,strategy:{...strategySettings},strategyDiagnostics:[...strategyDiagnostics].map(([nodeId,v])=>({nodeId,...v})),strategyLog:strategyLog.slice(),evaluation:evaluation(),mode:signalMode,usedModes:[...usedModes],detectors:JSON.parse(JSON.stringify(detectorSettings)),pedPolicies:{...pedPolicies},fixedPhases:{...fixedPhases},hurry,seed:settings.seed??417,startHour:settings.hour??7.5,day,scenario,elapsed,units:{time:'s',distance:'m',flow:'agents/h'},vehicleMix:{...vehicleMix},pedMix:{...pedMix},phases:getPlan(),pedestrianSignals:crossingLinks(j).map(pedestrianStatus),timings:{...timings},events:trafficEvents.map(e=>({...e})),eventLog:eventLog.slice(),phaseLog:phaseEvents.slice(),performance:JSON.parse(JSON.stringify(performance)),stats:stats(),baseline}},get signalMode(){return signalMode},get phaseEvents(){return phaseEvents.map(e=>({...e}))},get indoor(){return indoor},get agents(){return agents},get routes(){return vehicleRoutes},get pedestrianRoutes(){return pedRoutes},signalState(g){return effectiveSignal(g)},mainSignal,setScenario(v){scenario=v},setDay(v){day=v},rebuildRoutes(){alternativeCache.clear();pedConflictCache.clear();vehicleRoutes=routeNetwork(j);pedRoutes=modePedestrianNetwork(j,pedestrianMode);refreshCrossSignals()}}}
+ return {step,intent,stats,evaluation,linkedSignals,aiObservation,aiRequest,aiStatus,aiShape,setPolicies,setBaseline(v){baseline=v},setStrategy,strategyConfig:()=>({...strategySettings}),roadStats,refreshStopLine,setPhaseEnabled,setDetector,detectorConfig,setPedPolicy,setHurry(v){hurry=!!v},setSignalMode,requestSignal,setTiming,setCycle,scheduleEvent,pedestrianSignal,pedestrianStatus,getPlan,get trafficEvents(){return trafficEvents.map(e=>({...e}))},movementState(g,id){return phaseState(g,id)},setVehicleMix(v){vehicleMix=normalizeMix(v)},setPedMix(v){pedMix=normalizePedMix(v)},exportControl(){return {schemaVersion:4,ai:aiStatus(),pedestrianMode,strategy:{...strategySettings},strategyDiagnostics:[...strategyDiagnostics].map(([nodeId,v])=>({nodeId,...v})),strategyLog:strategyLog.slice(),evaluation:evaluation(),mode:signalMode,usedModes:[...usedModes],detectors:JSON.parse(JSON.stringify(detectorSettings)),pedPolicies:{...pedPolicies},fixedPhases:{...fixedPhases},hurry,seed:settings.seed??417,startHour:settings.hour??7.5,day,scenario,elapsed,units:{time:'s',distance:'m',flow:'agents/h'},vehicleMix:{...vehicleMix},pedMix:{...pedMix},phases:getPlan(),pedestrianSignals:crossingLinks(j).map(pedestrianStatus),timings:{...timings},events:trafficEvents.map(e=>({...e})),eventLog:eventLog.slice(),phaseLog:phaseEvents.slice(),performance:JSON.parse(JSON.stringify(performance)),stats:stats(),baseline}},get signalMode(){return signalMode},get phaseEvents(){return phaseEvents.map(e=>({...e}))},get indoor(){return indoor},get agents(){return agents},get routes(){return vehicleRoutes},get pedestrianRoutes(){return pedRoutes},signalState(g){return effectiveSignal(g)},mainSignal,setScenario(v){scenario=v},setDay(v){day=v},rebuildRoutes(){alternativeCache.clear();pedConflictCache.clear();vehicleRoutes=routeNetwork(j);pedRoutes=modePedestrianNetwork(j,pedestrianMode);refreshCrossSignals()}}}
 const api={create,crossingRoutes,phasePlan,normalizeStrategy,pressureScores,predictivePlan,normalizeMix,normalizePedMix,normalizeDetector,crossingPolicy,packingOffsets,exitPose,terminal,routeNetwork,pedestrianNetwork,odWeights,pose,path,DT,sizes,signalState,fall,advanceFall,crossingDistances,crossingBlocks,desiredGap,idm,clearance,socialForce,behavior,mobilDecision,laneNeighbors,crossingLinks};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PBFJunctionSimulation=api;
 })(globalThis);

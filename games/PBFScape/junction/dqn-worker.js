@@ -1,6 +1,6 @@
 /* Actual offscreen simulation and DQN training; same engine, no mock data. */
 'use strict';
-importScripts('version.js?v=09354','core.js?v=09354','demand.js?v=09354','pedestrian-area.js?v=09354','simulation.js?v=09354','dqn.js?v=09354','policy.js?v=09354');
+importScripts('version.js?v=09355','core.js?v=09355','demand.js?v=09355','pedestrian-area.js?v=09355','simulation.js?v=09355','dqn.js?v=09355','policy.js?v=09355');
 let stopping=false,busy=false;
 const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 const summarize=r=>({seed:r.seed,reward:r.reward,incidents:r.ai.incidents,baseline:r.fixed.incidents,
