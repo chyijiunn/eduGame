@@ -1,4 +1,4 @@
-"""CruxFlow v0.935.1 offline Chromium regression with a real Worker and IndexedDB.
+"""CruxFlow v0.935.2 offline Chromium regression with a real Worker and IndexedDB.
 
 From the root of the unpacked app, with Python 3.10+ and Playwright installed,
 CHROMIUM_PATH=/path/to/chromium python -B tests/ai-0934.py
@@ -208,7 +208,7 @@ def exercise(browser, width, height):
         assert page.locator('[data-ai-chart] polyline').count() == 2
         assert not page.evaluate('PBFCruxFlow.running')
         out = download()
-        assert out['version'] == '0.935.1'
+        assert out['version'] == '0.935.2'
         cp = out['checkpoint']
         assert all(cp['config'][k] == v for k, v in TRAINING.items())
         assert cp['config']['random'] is False
@@ -286,7 +286,7 @@ def exercise(browser, width, height):
         click('details:has(#raceCycles) > summary')
         click('#pj-launch')
         build()
-        assert page.evaluate('PBFCruxVersion.version') == '0.935.1'
+        assert page.evaluate('PBFCruxVersion.version') == '0.935.2'
         primary = page.evaluate('PBFCruxFlow.controlNode')
         secondary = next(n for n in modes() if n != primary)
         assert modes() == {primary: 'fixed', secondary: 'fixed'}
@@ -377,7 +377,7 @@ def exercise(browser, width, height):
                                     updates=resumed['updates'], accepted=gate['pass'],
                                     score=gate['score'], priorScore=gate['old'],
                                     safe=gate['safe'], pairedSeeds=[s['seed'] for s in gate['samples']])
-        assert all(w == BASE + 'junction/dqn-worker.js?v=09351' for w in workers)
+        assert all(w == BASE + 'junction/dqn-worker.js?v=09352' for w in workers)
         assert not errors, errors
         result.update(workers=len(workers), pageErrors=errors)
         print('PASS', width, height, flush=True)

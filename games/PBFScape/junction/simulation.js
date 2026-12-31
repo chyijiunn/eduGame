@@ -49,6 +49,38 @@ function mobilDecision({ownBefore,ownAfter,newFollowerBefore=0,newFollowerAfter=
 function laneNeighbors(a,p,neighbors,width=a.width){let lead=null,follow=null,front=Infinity,rear=Infinity;for(let b of neighbors){if(b===a||b.metric==='pedestrian'||b.fallen||Math.abs(b.pose.y-p.y)>1.2||Math.cos(b.pose.yaw-p.yaw)<.9)continue;let dx=b.pose.x-p.x,dz=b.pose.z-p.z,along=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),lat=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));if(lat>Math.min(width*.48,(a.width+b.width)/2+.2))continue;let gap=Math.abs(along)-(a.length+b.length)/2;if(along>=0&&gap<front){lead=b;front=gap}else if(along<0&&gap<rear){follow=b;rear=gap}}return {lead,follow,front,rear}}
 function collides(a,p,b,q,margin=clearance(a,b)){if(p.y+(a.fallen?.35:a.height)<=q.y||q.y+(b.fallen?.35:b.height)<=p.y)return false;let al=a.fallen?Math.max(a.height,a.length):a.length,bl=b.fallen?Math.max(b.height,b.length):b.length,dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>(Math.hypot(a.width,al)+Math.hypot(b.width,bl))/2+margin)return false;for(let yaw of [p.yaw,q.yaw])for(let theta of [yaw,yaw+Math.PI/2]){let ax=Math.sin(theta),az=Math.cos(theta),ext=(u,v)=>Math.abs(Math.cos(theta-v.yaw))*(u.fallen?Math.max(u.height,u.length):u.length)/2+Math.abs(Math.sin(theta-v.yaw))*u.width/2;if(Math.abs(dx*ax+dz*az)>=ext(a,p)+ext(b,q)+margin)return false}return true}
 // 0.930: conservative movement conflicts. Unknown geometry is never certified compatible.
+// A round signal grants permission to attempt a movement. It does not
+// certify any two paths as conflict-free. Only reciprocal through paths
+// can link two arms. Use the best common axis at a fork, not SG numbering.
+function roundPhases(gs,items,lanes){
+ const directions=items.filter(x=>x.m.turn==='through'&&!x.m.roundaboutEntry&&!x.m.roundaboutThrough);
+ const axes=[];
+ for(let i=0;i<directions.length;i++)for(const b of directions.slice(i+1)){
+   const a=directions[i];
+   if(a.group===b.group)continue;
+   const [u,v,w,x]=[a.m.fromLane,a.m.toLane,b.m.fromLane,b.m.toLane].map(k=>lanes.get(k));
+   if(![u,v,w,x].every(l=>Number.isFinite(l?.yaw)&&l.points?.[0]&&l.points?.[1]))continue;
+   // Both movements must arrive at the other approach's arm, on the same deck.
+   if(Math.cos(u.yaw-x.yaw)>-.985||Math.cos(w.yaw-v.yaw)>-.985||
+      Math.cos(u.yaw-w.yaw)>-.87||Math.abs(u.points[1].y-x.points[0].y)>.6||
+      Math.abs(w.points[1].y-v.points[0].y)>.6)continue;
+   axes.push({a:a.group,b:b.group,error:1+Math.cos(u.yaw-w.yaw)});
+ }
+ const partner=new Map;
+ for(const {a,b} of axes.sort((a,b)=>a.error-b.error)){
+   if(partner.has(a)||partner.has(b))continue;
+   partner.set(a,b);partner.set(b,a);
+ }
+ const used=new Set,phases=[];
+ for(const {id} of gs){
+   if(used.has(id))continue;
+   const groupIds=partner.has(id)?[id,partner.get(id)]:[id];
+   groupIds.forEach(g=>used.add(g));
+   const movementIds=items.filter(i=>groupIds.includes(i.group)&&i.m.turn!=='reverse').map(i=>i.id);
+   if(movementIds.length)phases.push({id:'ROUND:'+groupIds.join('+'),groupIds,movementIds,kind:'round',protected:false});
+ }
+ return phases;
+}
 function phasePlan(j,dimensions={width:2.55,length:12,height:3.4},fixed=j.controlConfig?.fixedPhases||{}){
  const lanes=new Map(j.lanes.map(l=>[l.id,l])),moves=new Map(j.movements.filter(m=>m.enabled!==false&&lanes.get(m.fromLane)?.enabled!==false&&lanes.get(m.toLane)?.enabled!==false).map(m=>[m.id,m]));
  const groups=j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length),nodes=[];
@@ -58,6 +90,11 @@ function phasePlan(j,dimensions={width:2.55,length:12,height:3.4},fixed=j.contro
  // Swept OBB samples, with .45m margin for between-sample translation on curves.
  let l=lanes.get(a.m.fromLane),r=lanes.get(b.m.fromLane);if(!l||!r)return true;
  // Only certify non-adjacent approaches with opposing headings; curved movements still need sampled envelope separation.
+ // Parallel lanes may share the same round green. Only distinct,
+ // straight, non-overlapping footprints can also share a reservation.
+ if(j.trafficMode==='permissive'&&a.group===b.group&&a.m.turn==='through'&&b.m.turn==='through'&&
+    Math.cos(l.yaw-r.yaw)>.999&&[aa,bb].every(q=>q.every(x=>Math.abs(Math.sin(x.yaw-l.yaw))<.025)))
+   return aa.some(x=>bb.some(y=>collides(dimensions,x,dimensions,y,.12)));
  let sameRoad=l.roadId===r.roadId||l.name&&l.name===r.name;let through=a.m.turn==='through'&&b.m.turn==='through';if(Math.cos(l.yaw-r.yaw)>(sameRoad&&through?-.80:-.94))return true;
  // A through pair must link the same two arms in reverse. Never rely on names,
  // signal order or just opposing incoming headings (forks can share those).
@@ -68,6 +105,10 @@ function phasePlan(j,dimensions={width:2.55,length:12,height:3.4},fixed=j.contro
  }
  let straight=through&&[aa,bb].every(q=>q.every(x=>Math.abs(Math.sin(x.yaw-q[0].yaw))<.025))&&Math.abs(Math.sin(l.yaw-r.yaw))<.025;return aa.some(x=>bb.some(y=>collides(dimensions,x,dimensions,y,straight?.12:.45)));}
  for(let i=0;i<items.length;i++)for(let k=i+1;k<items.length;k++)pairs.push({a:items[i].id,b:items[k].id,conflict:conflict(items[i],items[k])});
+ if(j.trafficMode==='permissive'&&items.length){
+   nodes.push({nodeId,phases:roundPhases(gs,items,lanes),conflicts:pairs});
+   continue;
+ }
  const blocked=(a,b)=>a===b||pairs.find(p=>p.a===a&&p.b===b||p.a===b&&p.b===a)?.conflict!==false;
  if(!items.length){for(let g of gs)if(g.movementIds.some(id=>!j.movements.some(m=>m.id===id)))phases.push({id:g.id,groupIds:[g.id],movementIds:g.movementIds.slice(),kind:'legacy'});}
  else {
@@ -180,8 +221,96 @@ function modePedestrianNetwork(j,mode){if(mode==='none')return new Map();let n=p
 function create(j,settings={}){const pedestrianMode=['full','crossing','none'].includes(settings.pedestrianMode)?settings.pedestrianMode:'legacy';if(pedestrianMode!=='legacy'&&(j.portals?.length||j.pedestrianLinks?.some(l=>l.portal))){j={...j,portals:[],pedestrianEntries:j.pedestrianEntries.filter(e=>!e.buildingId),pedestrianExits:j.pedestrianExits.filter(e=>!e.buildingId),pedestrianLinks:j.pedestrianLinks.filter(l=>!l.portal)}}let detourBudget=0,walkArea=pedestrianMode==='none'?null:Area?.build(j),indoor=new Map,indoorEntered=0,indoorDeparted=0,seed=(settings.seed||417)>>>0,agents=[],backlog=new Map,serial=0,elapsed=0,done=0,spawned=0,requested=0,unroutable=0,unfit=0,wait=0,blocked=0,yieldSteps=0,incidents=0,laneChanges=0,completedByEntry=new Map,reservations=new Map,pendingTypes=new Map,vehicleCounts={attempted:{},spawned:{},unfit:{}},allRedSince=new Map,holderProgress=new Map,vehicleRoutes=routeNetwork(j),pedRoutes=modePedestrianNetwork(j,pedestrianMode),hour=settings.hour??7.5,day=settings.day||'weekday',scenario=settings.scenario||'auto';function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}const arrivalStreams=new Map;function arrivalRand(key){let v=arrivalStreams.get(key);if(v===undefined){v=(settings.seed||417)>>>0;for(let c of key)v=Math.imul(v^c.charCodeAt(0),16777619)>>>0}v=(Math.imul(1664525,v)+1013904223)>>>0;arrivalStreams.set(key,v);return v/4294967296}function pick(a,w){let v=rand();for(let i=0;i<a.length;i++){v-=w[i];if(v<=0)return a[i]}return a.at(-1)}
 const portals=new Map((j.portals||[]).map(p=>[p.buildingId,p]));for(let p of portals.values())indoor.set(p.buildingId,[]);
 const facilities=(j.signalGroups||[]).filter(g=>g.position&&g.facilityCollider).map(g=>({id:'pole:'+g.id,group:g,type:'signal',...g.facilityCollider,pose:{...g.position,yaw:g.faceYaw||0},speed:0,metric:'facility'}));const alternativeCache=new Map();let laneIndex=new Map(j.lanes.map(l=>[l.id,l]));let edgeLanes=new Map;for(let l of j.lanes){if(!edgeLanes.has(l.edgeIndex))edgeLanes.set(l.edgeIndex,[]);edgeLanes.get(l.edgeIndex).push(l)}
-function alternative(l,exitId){let key=l.id+':'+exitId;if(!alternativeCache.has(key)){let id='change:'+l.id,entry={id,laneIds:[l.id],roadCode:'__lane_change__'},q={...j,entryPoints:[entry],exitPoints:j.exitPoints.filter(e=>e.id===exitId)};alternativeCache.set(key,routeNetwork(q).get(id)?.[0]||null)}return alternativeCache.get(key)}
-function considerLaneChange(a,neighbors){if(a.metric==='pedestrian'||a.fallen||Math.abs(a.lateral||0)>.05||a.speed<.6||a.laneChangeAt>elapsed||!a.route.spans?.length)return false;a.laneChangeAt=elapsed+1.5;let span=a.route.spans.find(s=>a.progress>=s.start+.05&&a.progress<=s.end-.05),l=span&&laneIndex.get(span.id);if(!l||l.roundabout||l.enabled===false)return false;let distanceAlong=a.progress-span.start,remain=span.end-a.progress,changeLength=Math.max(8,a.speed*2.4);if(remain<changeLength+Math.max(8,a.speed*2)||distanceAlong<1||(a.route.zones||[]).some(z=>(z.stop??z.start)>=a.progress&&(z.stop??z.start)-a.progress<changeLength+a.length+5))return false;let choices=(edgeLanes.get(l.edgeIndex)||[]).filter(q=>q.id!==l.id&&q.enabled!==false&&q.width>=a.width+.1&&Math.abs(Number(q.id.split('-').at(-1))-Number(l.id.split('-').at(-1)))===1);if(!choices.length)return false;let own=laneNeighbors(a,a.pose,neighbors,l.width),ownBefore=idm(a.type,a.speed,a.target,own.front,own.lead?.speed||0);for(let q of choices){let alt=alternative(q,a.route.exitId);if(!alt||alt.minWidth<a.width+.1||alt.path.length<=distanceAlong+changeLength+a.length)continue;let tp=pose(alt.path,distanceAlong),other=laneNeighbors(a,tp,neighbors,q.width);if(other.front<Math.max(.4,a.speed*.55)||other.rear<Math.max(.4,(other.follow?.speed||0)*.55))continue;let ownAfter=idm(a.type,a.speed,a.target,other.front,other.lead?.speed||0),newAfter=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear,a.speed):0,newBefore=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear+a.length+other.front,other.lead?.speed||0):0,oldBefore=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear,a.speed):0,oldAfter=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear+a.length+own.front,own.lead?.speed||0):0;if(!mobilDecision({ownBefore,ownAfter,newFollowerBefore:newBefore,newFollowerAfter:newAfter,oldFollowerBefore:oldBefore,oldFollowerAfter:oldAfter}))continue;if(vehicleBlocks(a).some(b=>b.end>=a.progress-.5&&b.start<=a.progress+changeLength+.5))continue;let points=[a.pose];for(let k=1;k<=Math.ceil(changeLength/.5);k++){let t=k/Math.ceil(changeLength/.5),u=t*t*(3-2*t),old=pose(a.route.path,a.progress+changeLength*t),next=pose(alt.path,distanceAlong+changeLength*t);points.push({x:old.x*(1-u)+next.x*u,z:old.z*(1-u)+next.z*u,y:old.y*(1-u)+next.y*u})}let cut=distanceAlong+changeLength,transition=path(points),delta=transition.length-cut;if(points.some((p,i)=>i&&neighbors.some(b=>collides(a,{...p,yaw:Math.atan2(p.x-points[i-1].x,p.z-points[i-1].z)},b,b.pose,clearance(a,b)))))continue;if((a.route.crosswalks||[]).some(c=>c.d>=a.progress-2&&c.d<=a.progress+changeLength+2)||(alt.crosswalks||[]).some(c=>c.d>=distanceAlong-2&&c.d<=cut+2))continue;for(let e of alt.path.seg)if(e.start+e.len>cut+1e-5)points.push(e.b);let p=path(points);a.route={...alt,path:p,zones:alt.zones.filter(z=>z.start>=cut).map(z=>({...z,start:z.start+delta,end:z.end+delta,...(z.stop!=null?{stop:z.stop+delta,baseStop:z.baseStop+delta}:{})})),spans:alt.spans.filter(z=>z.end>cut).map(z=>({...z,start:Math.max(transition.length,z.start+delta),end:z.end+delta})),crosswalks:crossingDistances(p,crossingLinks(j))};a.progress=0;a.laneChangeAt=elapsed+Math.max(5,changeLength/Math.max(1,a.speed)+3);laneChanges++;return true}return false}
+// Keep one OD weight per exit, regardless of how many lanes serve it.
+// Only use lane alternatives after choosing the destination. The same filtered
+// graph drives entry and subsequent MOBIL changes, so a lane change cannot
+// bypass a motorcycle restriction or a required indirect turn.
+const useLaneChoices=j.trafficMode==='permissive'||j.metadata?.widenRoads===true;
+const pendingDestinations=new Map;
+function laneRank(l){return l.laneIndex??(edgeLanes.get(l.edgeIndex)?.indexOf(l)??0)}
+function laneCount(l){return l.laneCount??edgeLanes.get(l.edgeIndex)?.length??1}
+function laneGraph(moto){
+ const key=moto?'@motorcycle':'@general';
+ if(alternativeCache.has(key))return alternativeCache.get(key);
+ const allowed=l=>{
+   if(!moto)return true;
+   if(l.motorcycleAllowed===false)return false;
+   if(j.metadata?.country!=='TWN'||l.drivingSide!=='right'||l.motorcycleExplicit||
+      laneCount(l)<=2||l.roundabout)return true;
+   // Ordinary unseparated roads only. Keep the two outside lanes on
+   // two-way streets and the edge lanes on one-way streets.
+   const i=laneRank(l),n=laneCount(l);
+   return l.oneway?i===0||i===n-1:i>=n-2;
+ };
+ const lanes=j.lanes.filter(allowed);
+ function legal(m){
+   const from=laneIndex.get(m.fromLane),to=laneIndex.get(m.toLane);
+   if(!from||!to||!allowed(from)||!allowed(to))return false;
+   if(moto&&(m.motorcycleAllowed===false||m.turn==='left'&&
+     (from.twoStageLeft||from.motorcycleLeftAllowed===false)))return false;
+   if(!m.isJunction||from.roundabout||laneCount(from)<=1||
+      from.turnTags?.some(t=>t&&t!=='none'))return true;
+   // Without signed turning lanes use the near-side lane for a near-side
+   // turn and the median lane for a far-side turn.
+   if(m.turn!=='left'&&m.turn!=='right')return true;
+   const near=m.turn===(from.drivingSide==='left'?'left':'right');
+   return laneRank(from)===(near?laneCount(from)-1:0);
+ }
+ function cost(m){
+   const from=laneIndex.get(m.fromLane),to=laneIndex.get(m.toLane);
+   const desired=m.turn==='through'?laneRank(from):
+     m.turn===(to.drivingSide==='left'?'left':'right')?laneCount(to)-1:0;
+   return Math.abs(laneRank(to)-desired);
+ }
+ // Prefer the continuation in the same lane instead of tracing diagonally
+ // across parallel streams. No new connector is created.
+ const movements=j.movements.filter(legal).sort((a,b)=>cost(a)-cost(b));
+ const graph={...j,lanes,movements};
+ alternativeCache.set(key,graph);return graph;
+}
+function alternative(l,exitId,type){
+ const moto=useLaneChoices&&type==='motorcycle';
+ const key=(moto?'m:':'v:')+l.id+':'+exitId;
+ if(!alternativeCache.has(key)){
+   const id='change:'+l.id,entry={id,laneIds:[l.id],roadCode:'__lane_change__'};
+   const q={...(useLaneChoices?laneGraph(moto):j),entryPoints:[entry],exitPoints:j.exitPoints.filter(e=>e.id===exitId)};
+   alternativeCache.set(key,routeNetwork(q).get(id)?.[0]||null);
+ }
+ return alternativeCache.get(key);
+}
+function chooseEntryLane(e,base,id,width,length,height){
+ const body={type:id,width,length,height};
+ let best=null,score=Infinity,feasible=false;
+ for(const laneId of e.laneIds||[]){
+   const lane=laneIndex.get(laneId);
+   if(!lane||lane.enabled===false)continue;
+   const route=alternative(lane,base.exitId,id);
+   if(!route||route.moves.length!==base.moves.length||route.minWidth<width+.1||
+      route.path.length<length+1||vehicleBlocks({...body,route}).some(b=>b.start<=length/2+.25&&b.end>=length/2))continue;
+   // Compare queued metres. A free outer lane is preferred by two-wheelers,
+   // but an adjacent free lane can absorb a queue. Never force a blocked spawn.
+   const rank=laneRank(lane),n=laneCount(lane),outer=n-1-rank;
+   let cost=id==='motorcycle'||id==='bicycle'?4*outer:rank;
+   feasible=true;
+   const start=pose(route.path,length/2);
+   const busy=p=>agents.some(b=>collides(body,p,b,b.pose))||
+     facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(body,p,b,b.pose,.02));
+   if(busy(start)){
+     if(!narrowType(body)||!packingOffsets(lane.width,width).some(off=>!busy(shiftPose(start,off))))continue;
+     cost+=6;
+   }
+   for(const b of agents){
+     if(b.metric!=='pedestrian'&&b.route.spans?.some(span=>span.id===laneId&&
+       b.progress>=span.start&&b.progress<=span.end)){
+       cost+=(b.length+.5)*(b.speed<1?1:.25);
+     }
+   }
+   if(cost<score){score=cost;best=route}
+ }
+ // Return false when there is a legal path but every launch position is busy.
+ return feasible?(best||false):null;
+}
+function considerLaneChange(a,neighbors){if(a.metric==='pedestrian'||a.fallen||Math.abs(a.lateral||0)>.05||a.speed<.6||a.laneChangeAt>elapsed||!a.route.spans?.length)return false;a.laneChangeAt=elapsed+1.5;let span=a.route.spans.find(s=>a.progress>=s.start+.05&&a.progress<=s.end-.05),l=span&&laneIndex.get(span.id);if(!l||l.roundabout||l.enabled===false)return false;let distanceAlong=a.progress-span.start,remain=span.end-a.progress,changeLength=Math.max(8,a.speed*2.4);if(remain<changeLength+Math.max(8,a.speed*2)||distanceAlong<1||(a.route.zones||[]).some(z=>(z.stop??z.start)>=a.progress&&(z.stop??z.start)-a.progress<changeLength+a.length+5))return false;let choices=(edgeLanes.get(l.edgeIndex)||[]).filter(q=>q.id!==l.id&&q.enabled!==false&&q.width>=a.width+.1&&Math.abs(Number(q.id.split('-').at(-1))-Number(l.id.split('-').at(-1)))===1);if(!choices.length)return false;let own=laneNeighbors(a,a.pose,neighbors,l.width),ownBefore=idm(a.type,a.speed,a.target,own.front,own.lead?.speed||0);for(let q of choices){let alt=alternative(q,a.route.exitId,a.type);if(!alt||useLaneChoices&&alt.zones.length!==a.route.zones.filter(z=>z.end>=a.progress).length||alt.minWidth<a.width+.1||alt.path.length<=distanceAlong+changeLength+a.length)continue;let tp=pose(alt.path,distanceAlong),other=laneNeighbors(a,tp,neighbors,q.width);if(other.front<Math.max(.4,a.speed*.55)||other.rear<Math.max(.4,(other.follow?.speed||0)*.55))continue;let ownAfter=idm(a.type,a.speed,a.target,other.front,other.lead?.speed||0),newAfter=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear,a.speed):0,newBefore=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear+a.length+other.front,other.lead?.speed||0):0,oldBefore=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear,a.speed):0,oldAfter=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear+a.length+own.front,own.lead?.speed||0):0;if(!mobilDecision({ownBefore,ownAfter,newFollowerBefore:newBefore,newFollowerAfter:newAfter,oldFollowerBefore:oldBefore,oldFollowerAfter:oldAfter}))continue;if(vehicleBlocks(a).some(b=>b.end>=a.progress-.5&&b.start<=a.progress+changeLength+.5))continue;let points=[a.pose];for(let k=1;k<=Math.ceil(changeLength/.5);k++){let t=k/Math.ceil(changeLength/.5),u=t*t*(3-2*t),old=pose(a.route.path,a.progress+changeLength*t),next=pose(alt.path,distanceAlong+changeLength*t);points.push({x:old.x*(1-u)+next.x*u,z:old.z*(1-u)+next.z*u,y:old.y*(1-u)+next.y*u})}let cut=distanceAlong+changeLength,transition=path(points),delta=transition.length-cut;if(points.some((p,i)=>i&&neighbors.some(b=>collides(a,{...p,yaw:Math.atan2(p.x-points[i-1].x,p.z-points[i-1].z)},b,b.pose,clearance(a,b)))))continue;if((a.route.crosswalks||[]).some(c=>c.d>=a.progress-2&&c.d<=a.progress+changeLength+2)||(alt.crosswalks||[]).some(c=>c.d>=distanceAlong-2&&c.d<=cut+2))continue;for(let e of alt.path.seg)if(e.start+e.len>cut+1e-5)points.push(e.b);let p=path(points);a.route={...alt,path:p,zones:alt.zones.filter(z=>z.start>=cut).map(z=>({...z,start:z.start+delta,end:z.end+delta,...(z.stop!=null?{stop:z.stop+delta,baseStop:z.baseStop+delta}:{})})),spans:alt.spans.filter(z=>z.end>cut).map(z=>({...z,start:Math.max(transition.length,z.start+delta),end:z.end+delta})),crosswalks:crossingDistances(p,crossingLinks(j))};a.progress=0;a.laneChangeAt=elapsed+Math.max(5,changeLength/Math.max(1,a.speed)+3);laneChanges++;return true}return false}
 const crossingGeometry=crossingLinks(j),blockCache=new WeakMap;
 function vehicleBlocks(a){let w=a.width;if(narrowType(a)){for(let span of a.route.spans||[]){let lane=laneIndex.get(span.id);if(lane)w=Math.max(w,Math.min(lane.width||w,a.width+2*(a.width+.12)))}}let key=[a.type,a.length,w].join(':'),cache=blockCache.get(a.route);if(!cache){cache=new Map;blockCache.set(a.route,cache)}if(!cache.has(key))cache.set(key,crossingBlocks(a.route,crossingGeometry,a,w));return cache.get(key)}
 function approachFor(a,z){let d=(z.stop??z.start)-a.length/2-.3;for(let b of vehicleBlocks(a))if(d>=b.start-.3&&d<=b.end+.35)d=Math.min(d,b.start-.25);return d}
@@ -269,8 +398,8 @@ const enabledGroups=node=>j.signalGroups.filter(g=>g.enabled&&g.nodeId===node&&g
 const walkAvailable=node=>pedestrianMode!=='none'&&crossingGeometry.some(l=>crossingPolicy(l,pedPolicies)!=='off'&&pedestrianNodes(l).includes(node));
 const nodePlan=node=>plan.find(n=>n.nodeId===node);
 const phaseFor=(node,id)=>nodePlan(node)?.phases.find(p=>p.id===id);
-const fixedEnabled=(node,p)=>fixedPhases[JSON.stringify([node,p.id])]??!p.manualOnly;
-function setPhaseEnabled(node,id,on){let p=phaseFor(node,id);if(!p)return false;let k=JSON.stringify([node,id]);if(!on){let remain=nodePlan(node).phases.filter(q=>q.id!==id&&fixedEnabled(node,q));if(!remain.length||p.movementIds.some(id=>!remain.some(q=>q.movementIds.includes(id))))return false;}fixedPhases[k]=!!on;
+const fixedEnabled=(node,p)=>p.kind==='round'?true:fixedPhases[JSON.stringify([node,p.id])]??!p.manualOnly;
+function setPhaseEnabled(node,id,on){let p=phaseFor(node,id);if(!p||p.kind==='round')return false;let k=JSON.stringify([node,id]);if(!on){let remain=nodePlan(node).phases.filter(q=>q.id!==id&&fixedEnabled(node,q));if(!remain.length||p.movementIds.some(id=>!remain.some(q=>q.movementIds.includes(id))))return false;}fixedPhases[k]=!!on;
  if(on&&p.kind==='through'&&nodePlan(node).phases.some(q=>q.kind==='approach'&&q.movementIds.some(id=>p.movementIds.includes(id)))){
   // Re-enabling a pair in a legacy plan retires its one-sided fallback.
   planKey='';refreshPlan();
@@ -286,10 +415,50 @@ function effectiveSignal(g,movementId){return phaseState(g,movementId)}
 // A turn-only green lights the arrow, never the main through lens. Keep
 // the aggregate state for safety checks and legacy groups without geometry.
 const movementById=new Map(j.movements.map(m=>[m.id,m]));
+function linkedSignals(g){
+ if(j.trafficMode!=='permissive'||!g?.enabled)return [];
+ return nodePlan(g.nodeId)?.phases.find(p=>p.kind==='round'&&p.groupIds.includes(g.id))?.groupIds.filter(id=>id!==g.id)||[];
+}
 function mainSignal(g,state=phaseState(g)){
- if(state!=='green'&&state!=='yellow')return state;
+ if(j.trafficMode==='permissive'||(state!=='green'&&state!=='yellow'))return state;
  const through=g.movementIds.filter(id=>movementById.get(id)?.turn==='through');
  return !through.length||through.some(id=>phaseState(g,id)===state)?state:'red';
+}
+// Before a turn books the conflict area, give an approaching straight
+// vehicle priority. A car waiting behind a turner has no clear approach and
+// must not make both turners yield to each other's queues indefinitely.
+function priorityTraffic(a,z,group){
+ if(j.trafficMode!=='permissive'||!group)return null;
+ const m=movementById.get(z.movementId);
+ if(!m||m.turn==='through'||committed(a,z))return null;
+ const side=laneIndex.get(m.fromLane)?.drivingSide||'right';
+ const nearTurn=side==='right'?'right':'left';
+ const phase=phaseFor(z.nodeId,phaseNodes.get(z.nodeId)?.active);
+ if(phase?.kind!=='round')return null;
+ const heads=new Map;
+ for(const b of agents){
+   if(b===a||b.fallen||b.metric==='pedestrian')continue;
+   const q=b.route.zones?.find(q=>q.nodeId===z.nodeId&&phase.movementIds.includes(q.movementId)&&b.progress<=q.start);
+   if(!q)continue;
+   const other=movementById.get(q.movementId);
+   if(!other||other.fromLane===m.fromLane)continue;
+   const d=approachFor(b,q)-b.progress;
+   const prev=heads.get(other.fromLane);
+   if(!prev||d<prev.d)heads.set(other.fromLane,{b,d,other});
+ }
+ for(const {b,d,other} of heads.values()){
+   // When two opposing turns merge into the very same lane, give
+   // the far-side turn the first slot. A vehicle already in the junction
+   // retains its reservation regardless of this approach ordering.
+   const merge=m.turn===nearTurn&&other.turn!==nearTurn&&other.toLane===m.toLane;
+   if(other.turn!=='through'&&!merge)continue;
+   if(compatible(z.nodeId,m.id,other.id))continue;
+   // Do not stop a curbside turn for distant traffic in a separate exit.
+   if(other.turn==='through'&&m.turn===nearTurn&&other.toLane!==m.toLane)continue;
+   if(d>Math.max(2.5,b.speed*3.5+.5))continue;
+   return {vehicle:b,reason:other.turn==='through'?'轉彎禮讓直行':'轉彎禮讓先行車'};
+ }
+ return null;
 }
 function clearReservations(){for(let [key] of reservations){let h=heldKey(key);if(!h){reservations.delete(key);continue}let g=j.signalGroups.find(g=>g.enabled&&g.movementIds?.includes(h.z.movementId));if(g&&phaseState(g,h.z.movementId)!=='green'&&!committed(h.a,h.z))reservations.delete(key)}}
 function phaseClearance(node,target){let h=heldZones(node).find(h=>committed(h.a,h.z));if(h)return {reason:'等待前一方向清空',holder:h.a.id};
@@ -362,7 +531,11 @@ function updateDetectedWait(node,d,f){
  for(const [id,t] of waits)d.calls.set(id,elapsed-t);
 }
 // Independent virtual detector sampling. Only detected requests reach the actuated selector.
-function detectorSample(node){let cfg=detectorConfig(node),d=detectors.get(node);if(!d){d={next:0,frames:[],calls:new Map,seen:new Map,observed:[],blocked:[],lastActive:elapsed};detectors.set(node,d)}if(elapsed+1e-6>=d.next){d.next=elapsed+.5;let ids=new Set,blocked=new Set,heads=new Map,measurements=[],downstreamCounts=new Map;let movements=nodePlan(node)?.phases.flatMap(p=>p.movementIds)||[];let byId=new Set(movements);for(let a of agents){if(a.fallen)continue;if(a.metric==='pedestrian'){let l=upcomingCrossing(a,cfg.pedRange);if(l&&pedestrianNodes(l).includes(node)&&pedestrianSignal(l)!=='off'){ids.add('ped:'+l.id);measurements.push({id:'ped:'+l.id,agent:a.id,eta:a.speed<.2?0:Math.max(0,Math.hypot(a.pose.x-(l.a.x+l.b.x)/2,a.pose.z-(l.a.z+l.b.z)/2)-(Math.hypot(l.a.x-l.b.x,l.a.z-l.b.z)/2))/Math.max(.3,a.speed),queued:a.speed<.2,wait:a.wait||0,ped:true,curbWait:a.route.passages?.length?(a.crossingWait||0):null,greenWait:a.crossingGreenWait||0});}continue}let z=a.route.zones?.find(z=>z.nodeId===node&&byId.has(z.movementId)&&!committed(a,z));if(!z)continue;let dist=approachFor(a,z)-a.progress;if(dist<-.5||dist<cfg.blind||dist>cfg.range)continue;let exitLane=j.movements.find(m=>m.id===z.movementId)?.toLane,needed=a.length+(behavior[a.type]?.gap||.55)+.5,downstream=agents.some(b=>b!==a&&b.metric!=='pedestrian'&&b.speed<.6&&b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=sp.start+Math.min(cfg.downstream,needed)&&b.progress<=sp.end+b.length/2));let lane=j.movements.find(m=>m.id===z.movementId)?.fromLane||z.movementId,old=heads.get(lane);if(!downstreamCounts.has(exitLane)){let count=0,occupied=0;for(let b of agents){if(b.metric==='pedestrian'||b===a)continue;if(b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=Math.min(sp.end,sp.start+cfg.downstream))){if(b.speed<.6)count++;occupied+=b.length+.5}}downstreamCounts.set(exitLane,{count,free:Math.max(0,cfg.downstream-occupied)})}let dc=downstreamCounts.get(exitLane);measurements.push({id:z.movementId,agent:a.id,lane,exitLane,dist,eta:a.speed<.6&&dist<3?0:Math.max(0,dist)/Math.max(1,a.speed),queued:a.speed<.6,wait:a.wait||0,downstream:dc.count,free:dc.free,length:needed});const h={id:z.movementId,dist,downstream};
+function detectorSample(node){let cfg=detectorConfig(node),d=detectors.get(node);if(!d){d={next:0,frames:[],calls:new Map,seen:new Map,observed:[],blocked:[],lastActive:elapsed};detectors.set(node,d)}if(elapsed+1e-6>=d.next){d.next=elapsed+.5;let ids=new Set,blocked=new Set,heads=new Map,measurements=[],downstreamCounts=new Map;let movements=nodePlan(node)?.phases.flatMap(p=>p.movementIds)||[];let byId=new Set(movements);for(let a of agents){if(a.fallen)continue;if(a.metric==='pedestrian'){let l=upcomingCrossing(a,cfg.pedRange);if(l&&pedestrianNodes(l).includes(node)&&pedestrianSignal(l)!=='off'){ids.add('ped:'+l.id);measurements.push({id:'ped:'+l.id,agent:a.id,eta:a.speed<.2?0:Math.max(0,Math.hypot(a.pose.x-(l.a.x+l.b.x)/2,a.pose.z-(l.a.z+l.b.z)/2)-(Math.hypot(l.a.x-l.b.x,l.a.z-l.b.z)/2))/Math.max(.3,a.speed),queued:a.speed<.2,wait:a.wait||0,ped:true,curbWait:a.route.passages?.length?(a.crossingWait||0):null,greenWait:a.crossingGreenWait||0});}continue}let z=a.route.zones?.find(z=>z.nodeId===node&&byId.has(z.movementId)&&!committed(a,z));if(!z)continue;// The 30 cm braking buffer is still before the paint. A vehicle released
+ // from its green booking during yellow can be anywhere in that buffer.
+ // committed() above excludes actual entries. Honour deliberate blind zones.
+ let dist=Math.max(0,approachFor(a,z)-a.progress);
+ if(dist<cfg.blind||dist>cfg.range)continue;let exitLane=j.movements.find(m=>m.id===z.movementId)?.toLane,needed=a.length+(behavior[a.type]?.gap||.55)+.5,downstream=agents.some(b=>b!==a&&b.metric!=='pedestrian'&&b.speed<.6&&b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=sp.start+Math.min(cfg.downstream,needed)&&b.progress<=sp.end+b.length/2));let lane=j.movements.find(m=>m.id===z.movementId)?.fromLane||z.movementId,old=heads.get(lane);if(!downstreamCounts.has(exitLane)){let count=0,occupied=0;for(let b of agents){if(b.metric==='pedestrian'||b===a)continue;if(b.route.spans?.some(sp=>sp.id===exitLane&&b.progress+b.length/2>=sp.start&&b.progress-b.length/2<=Math.min(sp.end,sp.start+cfg.downstream))){if(b.speed<.6)count++;occupied+=b.length+.5}}downstreamCounts.set(exitLane,{count,free:Math.max(0,cfg.downstream-occupied)})}let dc=downstreamCounts.get(exitLane);measurements.push({id:z.movementId,agent:a.id,lane,exitLane,dist,eta:a.speed<.6&&dist<3?0:Math.max(0,dist)/Math.max(1,a.speed),queued:a.speed<.6,wait:a.wait||0,downstream:dc.count,free:dc.free,length:needed});const h={id:z.movementId,dist,downstream};
  // Several two-wheelers may wait abreast at one stop line. The closest
  // bumper alone cannot identify all the leading movements in that case.
  if(!old||dist<old.dist)heads.set(lane,h);
@@ -770,7 +943,23 @@ function chooseChannel(primary,candidate,cache,key,size,width,length,entry){
  }
  return alt;
 }
-function add(e,metric){let routes=(metric==='pedestrian'?pedRoutes:vehicleRoutes).get(e.id)||[];if(!routes.length){unroutable++;return true}if(agents.length>=MAX_AGENTS)return false;let pool=e.buildingId?indoor.get(e.buildingId):null,returning=pool?.find(q=>q.ready<=elapsed);if(pool?.length&&!returning)return false;let pendingKey=e.id+':'+metric,id=returning?.agent.type||pendingTypes.get(pendingKey);if(!id){id=type(metric);pendingTypes.set(pendingKey,id);countType('attempted',id)}let [width,length,height,speed]=sizes[id],model=settings.model?.(id);if(model){width=model.collider.width;length=model.collider.length;height=model.collider.height}if(metric!=='pedestrian'){routes=routes.filter(r=>r.minWidth>=width+.1&&r.path.length>=length+1&&!vehicleBlocks({type:id,width,length,route:r}).some(b=>b.start<=length/2+.25&&b.end>=length/2));if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(metric==='pedestrian'){routes=routes.filter(r=>(r.corridorWidth||1.6)>=width+.04);if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}let route=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric));if(metric==='pedestrian'&&walkArea?.active){let feasible=null;for(let candidate of [route,...routes.filter(q=>q!==route)]){let size=Math.ceil((Math.max(width,length)/2+.025)*100)/100,footprint=width+"x"+length,cache=plannedPedPaths.get(candidate);if(!cache){cache=new Map;plannedPedPaths.set(candidate,cache)}if(!cache.has(footprint)){let planned=walkArea.route(candidate.path.points,size);cache.set(footprint,planned?.length>1?walkingTrack(candidate,planned,size,width,length):null)}if(cache.get(footprint)){feasible=chooseChannel(cache.get(footprint),candidate,cache,footprint,size,width,length,e.id);break}}if(!feasible){unroutable++;pendingTypes.delete(pendingKey);return true}route=feasible}let a={id:returning?returning.agent.id:++serial,type:id,width:returning?.agent.width??width,length:returning?.agent.length??length,height:returning?.agent.height??height,target:speed,route,progress:Math.min(route.path.length,length/2),speed:0,wait:0,metric,entryId:e.id,areaWalk:metric==='pedestrian'&&!!walkArea?.active};if(metric==='pedestrian'&&!a.areaWalk)a.lateral=Math.min(0,Math.max(0,((route.corridorWidth||1.6)-width)/2-.06)-(route.path.baseOffset||0));let base=pose(route.path,a.progress),occupied=q=>agents.some(b=>collides(a,q,b,b.pose,clearance(a,b)))||facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));a.pose=shiftPose(base,a.lateral||0);if(a.areaWalk){let r=Math.max(a.width,a.length)/2+.025,options=route.passages?.length||route.sidewalkOnly?[0]:e.buildingId?[0,-.22,.22]:[0,-.45,.45,-.9,.9,-1.35,1.35],found=false;for(let o of options){a.pose=shiftPose(base,o);if(!walkArea.allowed(a.pose,r)||!walkArea.segment(base,a.pose,r)||crossingGeometry.some(l=>occupyingCrossing(a,l)&&(route.passages?.length||pedestrianSignal(l)==='red'))||occupied(a.pose)||agents.some(b=>reservedExit(a,a.pose,b)))continue;found=true;break}if(!found)return false}if(occupied(a.pose)){if(!narrowType(a))return false;let lane=laneIndex.get(route.spans?.[0]?.id),options=packingOffsets(lane?.width||route.minWidth||a.width+.2,a.width);let offset=options.find(o=>!occupied(shiftPose(base,o)));if(offset==null)return false;a.lateral=offset;a.pose=shiftPose(base,offset)}agents.push(a);if(returning){pool.splice(pool.indexOf(returning),1);indoorDeparted++}pendingTypes.delete(pendingKey);countType('spawned',id);spawned++;return true}
+function add(e,metric){let routes=(metric==='pedestrian'?pedRoutes:vehicleRoutes).get(e.id)||[];if(!routes.length){unroutable++;return true}if(agents.length>=MAX_AGENTS)return false;let pool=e.buildingId?indoor.get(e.buildingId):null,returning=pool?.find(q=>q.ready<=elapsed);if(pool?.length&&!returning)return false;let pendingKey=e.id+':'+metric,id=returning?.agent.type||pendingTypes.get(pendingKey);if(!id){id=type(metric);pendingTypes.set(pendingKey,id);countType('attempted',id)}let [width,length,height,speed]=sizes[id],model=settings.model?.(id);if(model){width=model.collider.width;length=model.collider.length;height=model.collider.height}let route;
+if(useLaneChoices&&metric!=='pedestrian'){
+  // Do not turn a temporary delay at the boundary into a new random trip.
+  let dest=pendingDestinations.get(pendingKey);
+  if(dest==null){
+    dest=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric)).exitId;
+    pendingDestinations.set(pendingKey,dest);
+  }
+  const base=routes.find(r=>r.exitId===dest);
+  route=base&&chooseEntryLane(e,base,id,width,length,height);
+  if(route===false)return false;
+  if(!route){
+    unfit++;unroutable++;countType('unfit',id);
+    pendingTypes.delete(pendingKey);pendingDestinations.delete(pendingKey);return true;
+  }
+}
+else if(metric!=='pedestrian'){routes=routes.filter(r=>r.minWidth>=width+.1&&r.path.length>=length+1&&!vehicleBlocks({type:id,width,length,route:r}).some(b=>b.start<=length/2+.25&&b.end>=length/2));if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(metric==='pedestrian'){routes=routes.filter(r=>(r.corridorWidth||1.6)>=width+.04);if(!routes.length){unfit++;unroutable++;countType('unfit',id);pendingTypes.delete(pendingKey);return true}}if(!route)route=pick(routes,odWeights(j,e,routes,hour,day,scenario,metric));if(metric==='pedestrian'&&walkArea?.active){let feasible=null;for(let candidate of [route,...routes.filter(q=>q!==route)]){let size=Math.ceil((Math.max(width,length)/2+.025)*100)/100,footprint=width+"x"+length,cache=plannedPedPaths.get(candidate);if(!cache){cache=new Map;plannedPedPaths.set(candidate,cache)}if(!cache.has(footprint)){let planned=walkArea.route(candidate.path.points,size);cache.set(footprint,planned?.length>1?walkingTrack(candidate,planned,size,width,length):null)}if(cache.get(footprint)){feasible=chooseChannel(cache.get(footprint),candidate,cache,footprint,size,width,length,e.id);break}}if(!feasible){unroutable++;pendingTypes.delete(pendingKey);return true}route=feasible}let a={id:returning?returning.agent.id:++serial,type:id,width:returning?.agent.width??width,length:returning?.agent.length??length,height:returning?.agent.height??height,target:speed,route,progress:Math.min(route.path.length,length/2),speed:0,wait:0,metric,entryId:e.id,areaWalk:metric==='pedestrian'&&!!walkArea?.active};if(metric==='pedestrian'&&!a.areaWalk)a.lateral=Math.min(0,Math.max(0,((route.corridorWidth||1.6)-width)/2-.06)-(route.path.baseOffset||0));let base=pose(route.path,a.progress),occupied=q=>agents.some(b=>collides(a,q,b,b.pose,clearance(a,b)))||facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02));a.pose=shiftPose(base,a.lateral||0);if(a.areaWalk){let r=Math.max(a.width,a.length)/2+.025,options=route.passages?.length||route.sidewalkOnly?[0]:e.buildingId?[0,-.22,.22]:[0,-.45,.45,-.9,.9,-1.35,1.35],found=false;for(let o of options){a.pose=shiftPose(base,o);if(!walkArea.allowed(a.pose,r)||!walkArea.segment(base,a.pose,r)||crossingGeometry.some(l=>occupyingCrossing(a,l)&&(route.passages?.length||pedestrianSignal(l)==='red'))||occupied(a.pose)||agents.some(b=>reservedExit(a,a.pose,b)))continue;found=true;break}if(!found)return false}if(occupied(a.pose)){if(!narrowType(a))return false;let lane=laneIndex.get(route.spans?.[0]?.id),options=packingOffsets(lane?.width||route.minWidth||a.width+.2,a.width);let offset=options.find(o=>!occupied(shiftPose(base,o)));if(offset==null)return false;a.lateral=offset;a.pose=shiftPose(base,offset)}agents.push(a);if(returning){pool.splice(pool.indexOf(returning),1);indoorDeparted++}pendingTypes.delete(pendingKey);if(useLaneChoices)pendingDestinations.delete(pendingKey);countType('spawned',id);spawned++;return true}
 // Conservative local pedestrian navigation: explicit area mask, physical footprint, bounded detour.
 const crossSignalGroups=new Map;function refreshCrossSignals(){crossSignalGroups.clear();for(let l of crossingGeometry){let candidates=new Map;for(let routes of vehicleRoutes.values())for(let r of routes)for(let cross of r.crosswalks||[]){if(cross.link.id!==l.id)continue;for(let z of r.zones||[]){let d=Math.min(Math.abs(cross.d-z.start),Math.abs(cross.d-z.end));if(d<=18){let old=candidates.get(z.nodeId)??Infinity;candidates.set(z.nodeId,Math.min(old,d))}}}// Fallback uses actual lane intersection, never mere distance to an arbitrary pole.
 for(let lane of j.lanes){let q=path(lane.points);if(!crossingDistances(q,[l]).length)continue;for(let n of [lane.from,lane.to]){let node=j.nodes?.find(x=>x.id===n);if(!node||!j.signalGroups.some(g=>g.nodeId===n))continue;let d=Math.hypot(node.x-(l.a.x+l.b.x)/2,node.z-(l.a.z+l.b.z)/2);if(d<=18)candidates.set(n,Math.min(d,candidates.get(n)??Infinity));}}let node=[...candidates].sort((a,b)=>a[1]-b[1])[0]?.[0];if(node!=null)crossSignalGroups.set(l.id,new Set(j.signalGroups.filter(g=>g.nodeId===node)))}}refreshCrossSignals();if(automaticModes.includes(signalMode))for(let [node,p] of phaseNodes)if(detectorConfig(node).rest==='red'){p.stage='red';p.active=null;p.target=null;p.clearSince=elapsed;p.since=elapsed}
@@ -1168,6 +1357,11 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
    }
    const circulating=z.roundaboutEntry&&agents.some(b=>b!==a&&b.metric!=='pedestrian'&&!b.fallen&&b.route.zones?.some(q=>q.nodeId===z.nodeId&&q.roundaboutThrough&&q.start-b.progress<Math.max(6,b.speed*2)&&q.end+b.length/2>b.progress));
    if(circulating){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='圓環讓行';yieldSteps++;break}
+   const priority=priorityTraffic(a,z,group);
+   if(priority){
+     gate=Math.min(gate,Math.max(a.progress,approach));
+     a.blockReason=priority.reason;a.blockerId=priority.vehicle.id;yieldSteps++;break;
+   }
    const through=group&&!z.roundaboutEntry&&!z.roundaboutThrough&&movementById.get(z.movementId)?.turn==='through';
    const leaders=new Set;
    let owner=null;
@@ -1247,6 +1441,6 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
  function refreshStopLine(sl){for(let a of agents){let changed=false;let zones=(a.route.zones||[]).map(z=>{if(z.stopLineId!==sl.id||!Number.isFinite(z.baseStop))return z;let next=z.baseStop-(sl.upstream||0);if(a.progress+a.length/2+.3<next&&a.progress+a.length/2+.3<z.stop){changed=true;return {...z,stop:next}}return z});if(changed)a.route={...a.route,zones}}alternativeCache.clear();vehicleRoutes=routeNetwork(j);refreshCrossSignals();}
  function evaluation(){let rows=Object.entries(performance).map(([id,x])=>({id,metric:id.split(':').at(-1),arrivals:x.arrivals||0,completed:x.completed||0,delay:(x.stoppedSeconds||0)+(x.boundarySeconds||0),boundary:x.boundarySeconds||0,spillback:x.spillbackSeconds||0}));let aggregate=rs=>({arrivals:rs.reduce((s,r)=>s+r.arrivals,0),completed:rs.reduce((s,r)=>s+r.completed,0),delay:rs.reduce((s,r)=>s+r.delay,0),boundary:rs.reduce((s,r)=>s+r.boundary,0),spillback:rs.reduce((s,r)=>s+r.spillback,0)}),vehicle=aggregate(rows.filter(r=>r.metric!=='pedestrian')),pedestrian=aggregate(rows.filter(r=>r.metric==='pedestrian')),d=rows.filter(r=>r.arrivals>0).map(r=>r.delay/r.arrivals),fairness=d.length?Math.max(...d)-Math.min(...d):0;let out={elapsed,vehicle,pedestrian,crossingService:crossingService(),fairness,unfinished:Math.max(requested-done,agents.length+[...backlog.values()].reduce((n,x)=>n+x,0)),rejected:unroutable,rows,incidents,unit:'agent seconds; stopped threshold vehicles 5 km/h, pedestrians 0.2 m/s; disparity of per-arrival stopped+boundary time'};let base=baseline?.result?.evaluation;if(base&&Math.abs(base.elapsed-elapsed)<.11){let ratio=(a,b,sign)=>b>0?sign*(a-b)/b:null;out.relative={vehicleDelay:ratio(vehicle.delay,base.vehicle.delay,-1),vehicleThroughput:ratio(vehicle.completed,base.vehicle.completed,1),pedestrianDelay:ratio(pedestrian.delay,base.pedestrian.delay,-1),pedestrianThroughput:ratio(pedestrian.completed,base.pedestrian.completed,1),fairness:ratio(fairness,base.fairness,-1),boundary:ratio(vehicle.boundary+pedestrian.boundary,base.vehicle.boundary+base.pedestrian.boundary,-1),spillback:ratio(vehicle.spillback,base.vehicle.spillback,-1),provisional:true};let values=Object.entries(out.relative).filter(([k,v])=>typeof v==='number'&&Number.isFinite(v)).map(([k,v])=>v);out.score=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;out.scoreCoverage=values.length+'/7';out.scoreMethod='Equal weight mean of defined relative improvements; not a calibrated reward';}return out}
 function stats(){return {crossingService:crossingService(),pedestrianMode,hour,day,elapsed,indoorEntered,indoorDeparted,indoorPopulation:[...indoor.values()].reduce((n,p)=>n+p.length,0),vehicleCounts:JSON.parse(JSON.stringify(vehicleCounts)),blockReasons:agents.filter(a=>a.speed<.2&&!a.fallen).reduce((m,a)=>(m[a.blockReason||'低速／起步']=(m[a.blockReason||'低速／起步']||0)+1,m),{}),signals:signalDiagnostics(),packed:agents.filter(a=>narrowType(a)&&Math.abs(a.lateral||0)>.06).length,geometryMode:settings.geometryMode||'simplified',laneChanges,meanCompletedPerHour:elapsed?done*3600/elapsed:0,meanActiveSpeed:agents.length?agents.reduce((n,a)=>n+a.speed,0)/agents.length:0,active:agents.length,done,spawned,requested,unroutable,unfit,yieldSteps,reservedNodes:new Set([...reservations.keys()].map(k=>JSON.parse(k)[0])).size,reservationCount:reservations.size,pedestrianActive:agents.filter(a=>a.metric==='pedestrian').length,fallen:agents.filter(a=>a.fallen).length,incidents,signalGroups:j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length).length,queued:[...backlog.values()].reduce((n,x)=>n+x,0),waitingSeconds:wait,blockedSteps:blocked,routableEntries:[...vehicleRoutes.values()].filter(x=>x.length).length,walkableEntries:[...pedRoutes.values()].filter(x=>x.length).length}}
- return {step,stats,evaluation,aiObservation,aiRequest,aiStatus,aiShape,setPolicies,setBaseline(v){baseline=v},setStrategy,strategyConfig:()=>({...strategySettings}),roadStats,refreshStopLine,setPhaseEnabled,setDetector,detectorConfig,setPedPolicy,setHurry(v){hurry=!!v},setSignalMode,requestSignal,setTiming,setCycle,scheduleEvent,pedestrianSignal,pedestrianStatus,getPlan,get trafficEvents(){return trafficEvents.map(e=>({...e}))},movementState(g,id){return phaseState(g,id)},setVehicleMix(v){vehicleMix=normalizeMix(v)},setPedMix(v){pedMix=normalizePedMix(v)},exportControl(){return {schemaVersion:4,ai:aiStatus(),pedestrianMode,strategy:{...strategySettings},strategyDiagnostics:[...strategyDiagnostics].map(([nodeId,v])=>({nodeId,...v})),strategyLog:strategyLog.slice(),evaluation:evaluation(),mode:signalMode,usedModes:[...usedModes],detectors:JSON.parse(JSON.stringify(detectorSettings)),pedPolicies:{...pedPolicies},fixedPhases:{...fixedPhases},hurry,seed:settings.seed??417,startHour:settings.hour??7.5,day,scenario,elapsed,units:{time:'s',distance:'m',flow:'agents/h'},vehicleMix:{...vehicleMix},pedMix:{...pedMix},phases:getPlan(),pedestrianSignals:crossingLinks(j).map(pedestrianStatus),timings:{...timings},events:trafficEvents.map(e=>({...e})),eventLog:eventLog.slice(),phaseLog:phaseEvents.slice(),performance:JSON.parse(JSON.stringify(performance)),stats:stats(),baseline}},get signalMode(){return signalMode},get phaseEvents(){return phaseEvents.map(e=>({...e}))},get indoor(){return indoor},get agents(){return agents},get routes(){return vehicleRoutes},get pedestrianRoutes(){return pedRoutes},signalState(g){return effectiveSignal(g)},mainSignal,setScenario(v){scenario=v},setDay(v){day=v},rebuildRoutes(){alternativeCache.clear();pedConflictCache.clear();vehicleRoutes=routeNetwork(j);pedRoutes=modePedestrianNetwork(j,pedestrianMode);refreshCrossSignals()}}}
+ return {step,stats,evaluation,linkedSignals,aiObservation,aiRequest,aiStatus,aiShape,setPolicies,setBaseline(v){baseline=v},setStrategy,strategyConfig:()=>({...strategySettings}),roadStats,refreshStopLine,setPhaseEnabled,setDetector,detectorConfig,setPedPolicy,setHurry(v){hurry=!!v},setSignalMode,requestSignal,setTiming,setCycle,scheduleEvent,pedestrianSignal,pedestrianStatus,getPlan,get trafficEvents(){return trafficEvents.map(e=>({...e}))},movementState(g,id){return phaseState(g,id)},setVehicleMix(v){vehicleMix=normalizeMix(v)},setPedMix(v){pedMix=normalizePedMix(v)},exportControl(){return {schemaVersion:4,ai:aiStatus(),pedestrianMode,strategy:{...strategySettings},strategyDiagnostics:[...strategyDiagnostics].map(([nodeId,v])=>({nodeId,...v})),strategyLog:strategyLog.slice(),evaluation:evaluation(),mode:signalMode,usedModes:[...usedModes],detectors:JSON.parse(JSON.stringify(detectorSettings)),pedPolicies:{...pedPolicies},fixedPhases:{...fixedPhases},hurry,seed:settings.seed??417,startHour:settings.hour??7.5,day,scenario,elapsed,units:{time:'s',distance:'m',flow:'agents/h'},vehicleMix:{...vehicleMix},pedMix:{...pedMix},phases:getPlan(),pedestrianSignals:crossingLinks(j).map(pedestrianStatus),timings:{...timings},events:trafficEvents.map(e=>({...e})),eventLog:eventLog.slice(),phaseLog:phaseEvents.slice(),performance:JSON.parse(JSON.stringify(performance)),stats:stats(),baseline}},get signalMode(){return signalMode},get phaseEvents(){return phaseEvents.map(e=>({...e}))},get indoor(){return indoor},get agents(){return agents},get routes(){return vehicleRoutes},get pedestrianRoutes(){return pedRoutes},signalState(g){return effectiveSignal(g)},mainSignal,setScenario(v){scenario=v},setDay(v){day=v},rebuildRoutes(){alternativeCache.clear();pedConflictCache.clear();vehicleRoutes=routeNetwork(j);pedRoutes=modePedestrianNetwork(j,pedestrianMode);refreshCrossSignals()}}}
 const api={create,crossingRoutes,phasePlan,normalizeStrategy,pressureScores,predictivePlan,normalizeMix,normalizePedMix,normalizeDetector,crossingPolicy,packingOffsets,exitPose,terminal,routeNetwork,pedestrianNetwork,odWeights,pose,path,DT,sizes,signalState,fall,advanceFall,crossingDistances,crossingBlocks,desiredGap,idm,clearance,socialForce,behavior,mobilDecision,laneNeighbors,crossingLinks};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PBFJunctionSimulation=api;
 })(globalThis);

@@ -102,6 +102,9 @@ def exercise(browser, root, w, h):
     click('#pj-launch')
     page.wait_for_url(BASE+'cruxflow/index.html')
     page.wait_for_function('!!window.PBFCruxFlow && !document.querySelector("#pj").hidden')
+    # This test explicitly needs the v0.935.1 turn-only signal.
+    page.evaluate('''() => { const btn=document.querySelector('#pj-traffic-rule');if(btn.dataset.rule==='permissive')btn.click(); }''')
+    assert page.locator('#pj-traffic-rule').get_attribute('data-rule')=='directional'
     click('#pj-build')
     page.wait_for_function('PBFCruxFlow.running')
     page.keyboard.press('Escape')
@@ -117,7 +120,7 @@ def exercise(browser, root, w, h):
     }""")
     result = dict(size=[w,h],touch=touch,version=page.evaluate('PBFCruxVersion.version'),
                   renderer=page.evaluate('PBFCruxFlow.renderer.state'),scenarios=[])
-    assert result['version']=='0.935.1'
+    assert result['version']=='0.935.2'
     for scenario in ['pair','turns']:
         click('#pj-quick-reset')
         state = page.evaluate(PREPARE,scenario)
@@ -137,6 +140,9 @@ def exercise(browser, root, w, h):
             assert 0<xy['x']<w and 0<xy['y']<h,xy
             (page.touchscreen.tap if touch else page.mouse.click)(xy['x'],xy['y'])
             page.wait_for_function('document.querySelector("#pj-agent-section").open',timeout=9000)
+            # The drawer can open a frame before the selected vehicle is painted.
+            page.wait_for_function('id=>document.querySelector("#pj-agent-info").innerText.trim().startsWith("#"+id+" · ")',
+                                   arg=v['id'],timeout=9000)
             msg=page.locator('#pj-agent-info').inner_text()
             state['observed']=msg
             print(w,scenario,repr(msg),flush=True)
