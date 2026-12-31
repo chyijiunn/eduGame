@@ -120,7 +120,7 @@ def exercise(browser, root, w, h):
     }""")
     result = dict(size=[w,h],touch=touch,version=page.evaluate('PBFCruxVersion.version'),
                   renderer=page.evaluate('PBFCruxFlow.renderer.state'),scenarios=[])
-    assert result['version']=='0.935.2'
+    assert result['version']=='0.935.3'
     for scenario in ['pair','turns']:
         click('#pj-quick-reset')
         state = page.evaluate(PREPARE,scenario)

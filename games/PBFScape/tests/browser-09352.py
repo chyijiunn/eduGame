@@ -256,7 +256,7 @@ def exercise(browser, root, width, height, legacy):
     click('#pj-launch')
     build()
     result['version']=page.evaluate('PBFCruxVersion.version')
-    assert result['version']==('0.935.1' if legacy else '0.935.2')
+    assert result['version']==('0.935.1' if legacy else '0.935.3')
     result['renderer']=page.evaluate('PBFCruxFlow.renderer.state')
     case(False,not legacy)
     if not legacy:
@@ -357,7 +357,7 @@ def upgrade(browser, source, old):
     states=[state()]
     current=source
     p.reload()
-    build('0.935.2')
+    build('0.935.3')
     states.append(state())
     for key in ['traffic-rule','road-width','road-width','traffic-rule']:
         expand('#pj-sim-section')

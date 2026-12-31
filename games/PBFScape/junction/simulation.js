@@ -310,7 +310,23 @@ function chooseEntryLane(e,base,id,width,length,height){
  // Return false when there is a legal path but every launch position is busy.
  return feasible?(best||false):null;
 }
-function considerLaneChange(a,neighbors){if(a.metric==='pedestrian'||a.fallen||Math.abs(a.lateral||0)>.05||a.speed<.6||a.laneChangeAt>elapsed||!a.route.spans?.length)return false;a.laneChangeAt=elapsed+1.5;let span=a.route.spans.find(s=>a.progress>=s.start+.05&&a.progress<=s.end-.05),l=span&&laneIndex.get(span.id);if(!l||l.roundabout||l.enabled===false)return false;let distanceAlong=a.progress-span.start,remain=span.end-a.progress,changeLength=Math.max(8,a.speed*2.4);if(remain<changeLength+Math.max(8,a.speed*2)||distanceAlong<1||(a.route.zones||[]).some(z=>(z.stop??z.start)>=a.progress&&(z.stop??z.start)-a.progress<changeLength+a.length+5))return false;let choices=(edgeLanes.get(l.edgeIndex)||[]).filter(q=>q.id!==l.id&&q.enabled!==false&&q.width>=a.width+.1&&Math.abs(Number(q.id.split('-').at(-1))-Number(l.id.split('-').at(-1)))===1);if(!choices.length)return false;let own=laneNeighbors(a,a.pose,neighbors,l.width),ownBefore=idm(a.type,a.speed,a.target,own.front,own.lead?.speed||0);for(let q of choices){let alt=alternative(q,a.route.exitId,a.type);if(!alt||useLaneChoices&&alt.zones.length!==a.route.zones.filter(z=>z.end>=a.progress).length||alt.minWidth<a.width+.1||alt.path.length<=distanceAlong+changeLength+a.length)continue;let tp=pose(alt.path,distanceAlong),other=laneNeighbors(a,tp,neighbors,q.width);if(other.front<Math.max(.4,a.speed*.55)||other.rear<Math.max(.4,(other.follow?.speed||0)*.55))continue;let ownAfter=idm(a.type,a.speed,a.target,other.front,other.lead?.speed||0),newAfter=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear,a.speed):0,newBefore=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear+a.length+other.front,other.lead?.speed||0):0,oldBefore=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear,a.speed):0,oldAfter=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear+a.length+own.front,own.lead?.speed||0):0;if(!mobilDecision({ownBefore,ownAfter,newFollowerBefore:newBefore,newFollowerAfter:newAfter,oldFollowerBefore:oldBefore,oldFollowerAfter:oldAfter}))continue;if(vehicleBlocks(a).some(b=>b.end>=a.progress-.5&&b.start<=a.progress+changeLength+.5))continue;let points=[a.pose];for(let k=1;k<=Math.ceil(changeLength/.5);k++){let t=k/Math.ceil(changeLength/.5),u=t*t*(3-2*t),old=pose(a.route.path,a.progress+changeLength*t),next=pose(alt.path,distanceAlong+changeLength*t);points.push({x:old.x*(1-u)+next.x*u,z:old.z*(1-u)+next.z*u,y:old.y*(1-u)+next.y*u})}let cut=distanceAlong+changeLength,transition=path(points),delta=transition.length-cut;if(points.some((p,i)=>i&&neighbors.some(b=>collides(a,{...p,yaw:Math.atan2(p.x-points[i-1].x,p.z-points[i-1].z)},b,b.pose,clearance(a,b)))))continue;if((a.route.crosswalks||[]).some(c=>c.d>=a.progress-2&&c.d<=a.progress+changeLength+2)||(alt.crosswalks||[]).some(c=>c.d>=distanceAlong-2&&c.d<=cut+2))continue;for(let e of alt.path.seg)if(e.start+e.len>cut+1e-5)points.push(e.b);let p=path(points);a.route={...alt,path:p,zones:alt.zones.filter(z=>z.start>=cut).map(z=>({...z,start:z.start+delta,end:z.end+delta,...(z.stop!=null?{stop:z.stop+delta,baseStop:z.baseStop+delta}:{})})),spans:alt.spans.filter(z=>z.end>cut).map(z=>({...z,start:Math.max(transition.length,z.start+delta),end:z.end+delta})),crosswalks:crossingDistances(p,crossingLinks(j))};a.progress=0;a.laneChangeAt=elapsed+Math.max(5,changeLength/Math.max(1,a.speed)+3);laneChanges++;return true}return false}
+function considerLaneChange(a,neighbors){if(a.metric==='pedestrian'||a.fallen||Math.abs(a.lateral||0)>.05||a.speed<.6||a.laneChangeAt>elapsed||!a.route.spans?.length)return false;a.laneChangeAt=elapsed+1.5;let span=a.route.spans.find(s=>a.progress>=s.start+.05&&a.progress<=s.end-.05),l=span&&laneIndex.get(span.id);if(!l||l.roundabout||l.enabled===false)return false;let onSpan=a.progress-span.start,remain=span.end-a.progress,changeLength=Math.max(8,a.speed*2.4);if(remain<changeLength+Math.max(8,a.speed*2)||onSpan<1||(a.route.zones||[]).some(z=>(z.stop??z.start)>=a.progress&&(z.stop??z.start)-a.progress<changeLength+a.length+5))return false;let choices=(edgeLanes.get(l.edgeIndex)||[]).filter(q=>q.id!==l.id&&q.enabled!==false&&q.width>=a.width+.1&&Math.abs(Number(q.id.split('-').at(-1))-Number(l.id.split('-').at(-1)))===1);if(!choices.length)return false;let own=laneNeighbors(a,a.pose,neighbors,l.width),ownBefore=idm(a.type,a.speed,a.target,own.front,own.lead?.speed||0);for(let q of choices){let alt=alternative(q,a.route.exitId,a.type);if(!alt||useLaneChoices&&alt.zones.length!==a.route.zones.filter(z=>z.end>=a.progress).length||alt.minWidth<a.width+.1)continue;
+ // Each lane change replaces the travelled prefix of the route. Its new
+ // span starts at the END of the merge, not the start of the road. A
+ // subsequent merge must locate the vehicle on the actual target lane.
+ const first=alt.spans[0],seg=alt.path.seg[0];
+ if(!seg||first?.id!==q.id||seg.len+.01<first.end)continue;
+ const {x,y,z}=a.pose;
+ const dx=seg.b.x-seg.a.x,dy=seg.b.y-seg.a.y,dz=seg.b.z-seg.a.z;
+ const projected=((x-seg.a.x)*dx+(y-seg.a.y)*dy+(z-seg.a.z)*dz)/seg.len;
+ const distanceAlong=Math.abs(projected-onSpan)<1e-6?onSpan:projected;
+ if(!Number.isFinite(distanceAlong)||distanceAlong<0||
+    first.end<=distanceAlong+changeLength+a.length||
+    alt.zones.some(z=>(z.stop??z.start)<distanceAlong+changeLength+a.length+5))continue;
+ let tp=pose(alt.path,distanceAlong),other=laneNeighbors(a,tp,neighbors,q.width);if(other.front<Math.max(.4,a.speed*.55)||other.rear<Math.max(.4,(other.follow?.speed||0)*.55))continue;let ownAfter=idm(a.type,a.speed,a.target,other.front,other.lead?.speed||0),newAfter=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear,a.speed):0,newBefore=other.follow?idm(other.follow.type,other.follow.speed,other.follow.target,other.rear+a.length+other.front,other.lead?.speed||0):0,oldBefore=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear,a.speed):0,oldAfter=own.follow?idm(own.follow.type,own.follow.speed,own.follow.target,own.rear+a.length+own.front,own.lead?.speed||0):0;if(!mobilDecision({ownBefore,ownAfter,newFollowerBefore:newBefore,newFollowerAfter:newAfter,oldFollowerBefore:oldBefore,oldFollowerAfter:oldAfter}))continue;if(vehicleBlocks(a).some(b=>b.end>=a.progress-.5&&b.start<=a.progress+changeLength+.5))continue;let points=[a.pose];for(let k=1;k<=Math.ceil(changeLength/.5);k++){let t=k/Math.ceil(changeLength/.5),u=t*t*(3-2*t),old=pose(a.route.path,a.progress+changeLength*t),next=pose(alt.path,distanceAlong+changeLength*t);points.push({x:old.x*(1-u)+next.x*u,z:old.z*(1-u)+next.z*u,y:old.y*(1-u)+next.y*u})}let cut=distanceAlong+changeLength,transition=path(points),delta=transition.length-cut;// Reject a backward segment even on irregular geometry, before
+ // mutating the vehicle's route. The previous legal path remains usable.
+ if(points.some((p,i)=>i&&((p.x-points[i-1].x)*dx+(p.z-points[i-1].z)*dz<=0)))continue;
+ if(points.some((p,i)=>i&&neighbors.some(b=>collides(a,{...p,yaw:Math.atan2(p.x-points[i-1].x,p.z-points[i-1].z)},b,b.pose,clearance(a,b)))))continue;if((a.route.crosswalks||[]).some(c=>c.d>=a.progress-2&&c.d<=a.progress+changeLength+2)||(alt.crosswalks||[]).some(c=>c.d>=distanceAlong-2&&c.d<=cut+2))continue;for(let e of alt.path.seg)if(e.start+e.len>cut+1e-5)points.push(e.b);let p=path(points);a.route={...alt,path:p,zones:alt.zones.filter(z=>z.start>=cut).map(z=>({...z,start:z.start+delta,end:z.end+delta,...(z.stop!=null?{stop:z.stop+delta,baseStop:z.baseStop+delta}:{})})),spans:alt.spans.filter(z=>z.end>cut).map(z=>({...z,start:Math.max(transition.length,z.start+delta),end:z.end+delta})),crosswalks:crossingDistances(p,crossingLinks(j))};a.progress=0;a.laneChangeAt=elapsed+Math.max(5,changeLength/Math.max(1,a.speed)+3);laneChanges++;return true}return false}
 const crossingGeometry=crossingLinks(j),blockCache=new WeakMap;
 function vehicleBlocks(a){let w=a.width;if(narrowType(a)){for(let span of a.route.spans||[]){let lane=laneIndex.get(span.id);if(lane)w=Math.max(w,Math.min(lane.width||w,a.width+2*(a.width+.12)))}}let key=[a.type,a.length,w].join(':'),cache=blockCache.get(a.route);if(!cache){cache=new Map;blockCache.set(a.route,cache)}if(!cache.has(key))cache.set(key,crossingBlocks(a.route,crossingGeometry,a,w));return cache.get(key)}
 function approachFor(a,z){let d=(z.stop??z.start)-a.length/2-.3;for(let b of vehicleBlocks(a))if(d>=b.start-.3&&d<=b.end+.35)d=Math.min(d,b.start-.25);return d}
@@ -333,9 +349,22 @@ function departurePath(a,z,approach){
 function departureOffset(plan,d){
  return plan?plan.offset*clamp((plan.end-d)/(plan.end-plan.hold),0,1):0;
 }
-// Only a stopped parallel neighbour at a verified lateral gap can use
-// the queue clearance. Keep the full preview buffer in the conflict area.
+// The first sample may be the stopped vehicle's *current* pose. A close
+// follower can legally be inside the extra 12 cm look-ahead margin. Use
+// the normal running clearance only while an already safe gap opens on
+// this straight segment. Recheck every point, including the turn and exit.
 function packedGap(a,q,b){
+ if(b.metric!=='pedestrian'&&!b.fallen&&a.pose&&
+    (narrowType(a)||narrowType(b))&&Math.cos(q.yaw-a.pose.yaw)>.999999&&
+    Math.cos(a.pose.yaw-b.pose.yaw)>.90){
+   const p=a.pose,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),delta=b.pose.yaw-p.yaw;
+   const half=(a.length+Math.abs(Math.cos(delta))*b.length+Math.abs(Math.sin(delta))*b.width)/2;
+   const rear=(p.x-b.pose.x)*sin+(p.z-b.pose.z)*cos-half;
+   const forward=(q.x-p.x)*sin+(q.z-p.z)*cos;
+   const safe=clearance(a,b);
+   if(rear>=safe&&rear<.12&&forward>=-1e-8)return Math.min(.12,safe);
+ }
+ // Parallel, side-by-side two-wheelers retain the packing allowance.
  if(!narrowType(a)||!narrowType(b)||b.speed>=.2||Math.cos(q.yaw-b.pose.yaw)<.99999)return .12;
  const offset=(q.x-b.pose.x)*Math.cos(q.yaw)-(q.z-b.pose.z)*Math.sin(q.yaw);
  const gap=clearance(a,b);
@@ -424,6 +453,82 @@ function mainSignal(g,state=phaseState(g)){
  const through=g.movementIds.filter(id=>movementById.get(id)?.turn==='through');
  return !through.length||through.some(id=>phaseState(g,id)===state)?state:'red';
 }
+// Certify a pair of complete paths by a separating line, not by how
+// long either driver has waited. The phase plan still tests the largest
+// vehicle; these tighter bounds apply only while admitting a specific
+// pair on the same round green. A failed proof leaves the lock intact.
+const sweptByZone=new WeakMap();
+const axes=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/16),Math.sin(i*Math.PI/16)]);
+function sweptIntervals(a,z){
+ const start=Math.max(0,approachFor(a,z)-3),end=clearanceEnd(a,z)+1;
+ const path=a.route.path;
+ if(!path?.seg?.length||path.length<end||start>=end)return null;
+ // Bound possible packing offsets, even if a rider shifts in the next tick.
+ let drift=0;
+ if(narrowType(a)){
+   let w=Math.max(a.route.minWidth||0,a.width+.2);
+   for(const span of a.route.spans||[])if(span.start<=end&&span.end>=start)
+     w=Math.max(w,laneIndex.get(span.id)?.width||0);
+   drift=Math.max(0,(w-a.width)/2-.1);
+ }
+ if(Math.abs(a.lateral||0)>drift+1e-7)return null;
+ const key=[start,end,a.length,a.width,drift].join(':');
+ const saved=sweptByZone.get(z);
+ if(saved?.path===path&&saved?.key===key)return saved.values;
+ const values=axes.map(()=>[Infinity,-Infinity]);
+ let previous=null;
+ for(const e of path.seg){
+   if(e.start> end)break;
+   if(e.start+e.len<start)continue;
+   const dx=e.b.x-e.a.x,dz=e.b.z-e.a.z,yaw=Math.atan2(dx,dz);
+   const c=Math.cos(yaw),s=Math.sin(yaw);
+   const f0=Math.max(0,(start-e.start)/e.len),f1=Math.min(1,(end-e.start)/e.len);
+   // Linear segment projections attain extrema at their endpoints.
+   // Expand both ends to cover rotation at polyline vertices as well.
+   const joint=previous==null?0:Math.hypot(a.width,a.length)*Math.abs(Math.sin(Math.atan2(Math.sin(yaw-previous),Math.cos(yaw-previous))/2));
+   for(let i=0;i<axes.length;i++){
+     const [x,y]=axes[i],d=dx*x+dz*y,t=e.a.x*x+e.a.z*y;
+     const extent=(Math.abs(s*x+c*y)*a.length+Math.abs(c*x-s*y)*a.width)/2+drift;
+     const u=t+d*f0,v=t+d*f1;
+     const span=values[i];
+     span[0]=Math.min(span[0],Math.min(u-joint,v)-extent);
+     span[1]=Math.max(span[1],Math.max(u+joint,v)+extent);
+   }
+   previous=yaw;
+ }
+ if(previous==null)return null;
+ sweptByZone.set(z,{key,path,values});
+ return values;
+}
+function independentTurns(a,z,b,q){
+ if(j.trafficMode!=='permissive'||a.fallen||b.fallen)return false;
+ const u=movementById.get(z.movementId),v=movementById.get(q.movementId);
+ if(!u||!v||u.toLane===v.toLane||u.fromLane===v.fromLane)return false;
+ const lane=laneIndex.get(u.fromLane),opposite=laneIndex.get(v.fromLane);
+ if(!lane||!opposite||!(Math.cos(lane.yaw-opposite.yaw)<-.87))return false;
+ const near=lane.drivingSide==='left'?'left':'right';
+ if(u.turn!==near&&v.turn!==near)return false;
+ if(![u,v].every(m=>!m.roundaboutThrough&&!m.roundaboutEntry&&(m.turn===near||m.turn==='through')))return false;
+ const pa=sweptIntervals(a,z),pb=sweptIntervals(b,q);
+ if(!pa||!pb)return false;
+ const space=Math.max(.12,clearance(a,b));
+ return pa.some(([lo,hi],i)=>hi+space<pb[i][0]||pb[i][1]+space<lo);
+}
+// A green approach may be unable to enter because its EXIT is occupied.
+// Require a live downstream body in the same lane, not a stale blocked
+// label, elapsed time alone or a stationary driver with room to move.
+function stoppedAtFullExit(a,z,m){
+ if(a.speed>.01||!(a.queueSeconds>=1)||committed(a,z)||
+    reservations.has(reservationKey(z,a))||Math.abs(a.lateral||0)>.01)return false;
+ const end=Math.min(terminal(a),clearanceEnd(a,z)+Math.max(.6,(behavior[a.type]?.gap||.55)+.1));
+ for(const b of agents){
+   if(b===a||b.metric==='pedestrian'||b.speed>.01||b.fallen)continue;
+   const sp=b.route.spans?.find(s=>s.id===m.toLane&&b.progress>=s.start&&b.progress<=s.end);
+   if(!sp||b.progress-b.length/2<sp.start||b.progress-b.length/2-sp.start>end-z.end+a.length/2)continue;
+   if(collides(a,agentPose(a,end),b,b.pose,0))return true;
+ }
+ return false;
+}
 // Before a turn books the conflict area, give an approaching straight
 // vehicle priority. A car waiting behind a turner has no clear approach and
 // must not make both turners yield to each other's queues indefinitely.
@@ -444,9 +549,9 @@ function priorityTraffic(a,z,group){
    if(!other||other.fromLane===m.fromLane)continue;
    const d=approachFor(b,q)-b.progress;
    const prev=heads.get(other.fromLane);
-   if(!prev||d<prev.d)heads.set(other.fromLane,{b,d,other});
+   if(!prev||d<prev.d)heads.set(other.fromLane,{b,d,other,q});
  }
- for(const {b,d,other} of heads.values()){
+ for(const {b,d,other,q} of heads.values()){
    // When two opposing turns merge into the very same lane, give
    // the far-side turn the first slot. A vehicle already in the junction
    // retains its reservation regardless of this approach ordering.
@@ -456,6 +561,7 @@ function priorityTraffic(a,z,group){
    // Do not stop a curbside turn for distant traffic in a separate exit.
    if(other.turn==='through'&&m.turn===nearTurn&&other.toLane!==m.toLane)continue;
    if(d>Math.max(2.5,b.speed*3.5+.5))continue;
+   if(other.turn==='through'&&stoppedAtFullExit(b,q,other))continue;
    return {vehicle:b,reason:other.turn==='through'?'轉彎禮讓直行':'轉彎禮讓先行車'};
  }
  return null;
@@ -1368,6 +1474,7 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
    for(const h of heldZones(z.nodeId)){
      if(h.a===a||group&&compatible(z.nodeId,z.movementId,h.z.movementId))continue;
      if(through&&h.z.movementId===z.movementId&&Number.isFinite(leaderRear(a,z,h.a)))continue;
+     if(group&&independentTurns(a,z,h.a,h.z))continue;
      owner=h.a;break;
    }
    if(owner){gate=Math.min(gate,Math.max(a.progress,approach));a.blockReason='路口預約等待';a.blockerId=owner.id;yieldSteps++;break}

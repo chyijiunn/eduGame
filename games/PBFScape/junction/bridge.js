@@ -381,7 +381,7 @@ const agentDetails=el('details',{id:'pj-agent-section'});agentDetails.innerHTML=
  if(!a)info.textContent=selectedAgent!=null?'個體已離場／進入建築。':'點選行人、隊伍標籤或車輛，查看通行狀態。';
  else{
   const ped=a.metric==='pedestrian';
-  const what=(ped?pedMixNames[a.type]:mixNames[a.type])||a.type;
+  const what=(ped?pedMixNames[a.type]:mixNames[a.type])||metricLabels[a.type]||a.type;
   const lines=['#'+a.id+' · '+what+' · '+(a.speed*3.6).toFixed(1)+' km/h'];
   const obs=ped&&O.explain(a,new Map(sim.agents.map(a=>[a.id,a])));
   const section=a.blockReason==='轉彎／出口空間不足'&&a.blockSection;
@@ -408,8 +408,23 @@ const agentDetails=el('details',{id:'pj-agent-section'});agentDetails.innerHTML=
     const side=lat>.4?'右':lat<-.4?'左':'';
     const loc=side+(long>.6?'前方':long<-.6?'後方':side?'側':'近旁');
     const heading=b.metric==='pedestrian'?'':dir>.8?'同向':dir<-.8?'對向':'交叉方向';
-    const name=(b.metric==='pedestrian'?pedMixNames[b.type]:mixNames[b.type])||b.type;
+    const name=(b.metric==='pedestrian'?pedMixNames[b.type]:mixNames[b.type])||metricLabels[b.type]||b.type;
     lines.push('阻擋來源 #'+b.id+' · '+name+' · '+heading+loc);
+    // Follow only live, stationary dependencies. A momentary cycle does
+    // not imply that the participants have been stuck for all queue time.
+    if(a.queueSeconds>=1&&b.queueSeconds>=1&&b.blockerId!=null){
+     const ids=[a.id,b.id];
+     let cur=b,loop=false;
+     while(ids.length<6&&cur.blockerId!=null){
+      const next=sim.agents.find(x=>x.id===cur.blockerId);
+      if(!next||!(next.queueSeconds>=1))break;
+      loop=ids.includes(next.id);
+      ids.push(next.id);
+      if(loop)break;
+      cur=next;
+     }
+     if(ids.length>2)lines.push((loop?'目前互等':'等待順序')+' · '+ids.map(id=>'#'+id).join(' → '));
+    }
    }
    if(a.queueSeconds>0)lines.push('本次連續停等 '+a.queueSeconds.toFixed(1)+' 秒');
   }
