@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const {fixture} = require('./multi-crossing-09337.cjs');
 const S = require('../junction/simulation');
 const D = require('../junction/dqn');
+require('../junction/version');
 
 const volumes = {low:[60,18], medium:[120,36], high:[240,72]};
 const exits = {'in-1':'out-3','in-2':'out-4','in-3':'out-2','in-4':'out-1'};
@@ -280,7 +281,7 @@ if (selected[0]==='--verify') {
 const initialOnly=selected[0]==='--initial';
 if (initialOnly) selected.shift();
 const data={
-  schema:'CruxFlow-AI-study/1',version:'0.934',node:process.version,
+  schema:'CruxFlow-AI-study/1',version:globalThis.PBFCruxVersion.version,node:process.version,
   source:'synthetic multi-crossing-09337 fixture(15)',controlledNode:'c',
   units:{rates:'vehicles and people per entrance per hour',tickSeconds:S.DT,
     vehicleDelay:'vehicle seconds',pedestrianDelay:'person seconds',entryDisparity:'seconds per arrival'},

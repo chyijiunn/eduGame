@@ -234,6 +234,7 @@ def exercise(browser, root, w, h, baseline, corner=False):
     touch = w <= 1024
     page = browser.new_page(viewport=dict(width=w, height=h), has_touch=touch,
                             is_mobile=touch, service_workers='block')
+    page.set_default_timeout(int(os.environ.get('CRUX_TEST_TIMEOUT', '30000')))
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('dialog', lambda d: (errors.append(d.message), d.dismiss()))
@@ -245,7 +246,7 @@ def exercise(browser, root, w, h, baseline, corner=False):
 
     page.goto(BASE + 'index.html')
     page.wait_for_function('!!window.driveLab')
-    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.934')
+    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.935')
     page.evaluate('data => driveLab.load(data)', fixture(corner))
     page.wait_for_function('!driveLab.scene.empty')
     page.evaluate('driveLab.pause(true); car.x=car.z=0')
@@ -255,7 +256,7 @@ def exercise(browser, root, w, h, baseline, corner=False):
     page.wait_for_url(BASE + 'cruxflow/index.html')
     page.wait_for_function('!!window.PBFCruxFlow && !document.querySelector("#pj").hidden')
     assert page.evaluate('!!CruxTransfer.token() && cruxPayload.graph.nodes instanceof Map')
-    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.934')
+    assert page.evaluate('PBFCruxVersion.version') == ('0.933.5' if baseline else '0.935')
     activate('#pj-build')
     page.wait_for_function('PBFCruxFlow.running && PBFCruxFlow.simulation.elapsed>0')
     assert page.evaluate('PBFCruxFlow.pedestrianMode') == 'crossing'
@@ -346,6 +347,8 @@ def exercise(browser, root, w, h, baseline, corner=False):
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', type=Path)
+    parser.add_argument('--width', type=int, action='append', choices=[w for w,h in SIZES],
+                        help='limit to selected widths, including the corner case at 1366')
     args = parser.parse_args()
     root = (args.baseline or Path(__file__).parent.parent).resolve()
     with sync_playwright() as p:
@@ -354,6 +357,8 @@ if __name__ == '__main__':
                                                         '--enable-unsafe-swiftshader'])
         print('Chromium', browser.version, flush=True)
         for w, h in SIZES:
-            exercise(browser, root, w, h, bool(args.baseline))
-        exercise(browser, root, *SIZES[0], bool(args.baseline), corner=True)
+            if not args.width or w in args.width:
+                exercise(browser, root, w, h, bool(args.baseline))
+        if not args.width or SIZES[0][0] in args.width:
+            exercise(browser, root, *SIZES[0], bool(args.baseline), corner=True)
         browser.close()

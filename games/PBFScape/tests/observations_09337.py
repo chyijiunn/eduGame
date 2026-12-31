@@ -13,6 +13,10 @@ def exercise(browser, w, h, shot=None):
     page.on('pageerror',lambda e: (errors.append(str(e)),print('ERROR',e,flush=True)))
     page.route('**/*',lambda route: offline(root,route))
     if os.environ.get('JSCAD_MODELING'):
+        # Keep the actual geometry library even on heavily loaded test hosts
+        # where an intercepted file request can miss the app's local deadline.
+        if os.environ.get('JSCAD_PRELOAD')=='1':
+            page.add_init_script(path=os.environ['JSCAD_MODELING'])
         page.route('**/libs/jscad/jscad-modeling.min.js',lambda r:r.fulfill(path=os.environ['JSCAD_MODELING'],content_type='application/javascript'))
     def click(selector):
         ctl=page.locator(selector)
@@ -74,6 +78,30 @@ def exercise(browser, w, h, shot=None):
     desc=page.locator('#pj-agent-info').text_content()
     print(w,group,desc,flush=True)
     assert '#'+str(group['id'])+' ·' in desc and f'{clock:.1f} 秒' in desc
+    # The latest reason and green-light delays are subsets of a continuous slow period.
+    details=page.evaluate("""id=>{
+      const a=testSim.agents.find(x=>x.id===id), b=PBFCruxFlow.agents.find(x=>x.id===id);
+      const {reasonSeconds,queueSeconds,greenBlockedSeconds,blockReason}=a;
+      if(!(reasonSeconds>0 && reasonSeconds<=queueSeconds+1e-6 &&
+           greenBlockedSeconds>=0 && greenBlockedSeconds<=queueSeconds+1e-6 &&
+           b.reasonSeconds===reasonSeconds && b.greenBlockedSeconds===greenBlockedSeconds))
+        throw Error('Inconsistent pedestrian wait clocks');
+      const info=document.querySelector('#pj-agent-info');
+      if(info.scrollWidth>info.clientWidth+1)throw Error('Observation text overflows panel');
+      return {reason:(blockReason||'低速／起步')+' '+reasonSeconds.toFixed(1)+' 秒',
+              slow:'本次等候或慢行 '+queueSeconds.toFixed(1)+' 秒',
+              green:greenBlockedSeconds>0?'其中綠燈受阻 '+greenBlockedSeconds.toFixed(1)+' 秒':null,
+              counts:testSim.stats().crossingService};
+    }""",group['id'])
+    assert details['reason'] in desc and details['slow'] in desc
+    assert (details['green'] in desc if details['green'] else '其中綠燈受阻' not in desc)
+    counts=details['counts']
+    counters=page.locator('#pj-crossing-service').text_content()
+    assert f"已起步 {counts['started']} 人次" in counters and f"已通過 {counts['cleared']} 人次" in counters
+    assert f"當中最久 {counts['oldestWait']:.1f} 秒" in counters
+    assert f"綠燈受阻共 {counts['greenWait']:.1f} 人秒" in counters
+    print('TIMERS',w,counters,flush=True)
+    snap('queue')
     assert page.evaluate('!PBFCruxFlow.running')
     close()
     if not touch:
@@ -121,6 +149,7 @@ def exercise(browser, w, h, shot=None):
     click('#pj-quick-reset')
     page.wait_for_function("!PBFCruxFlow.annotations.some(a=>a.kind==='queue')")
     assert not page.evaluate('PBFCruxFlow.agents.length')
+    assert page.evaluate('Object.values(testSim.stats().crossingService).every(n=>n===0)')
     assert not errors,errors
     print('PASS', w,h, 'queue, model time, 3D faces, lane arrow, controller, toggle, reset',flush=True)
     page.close()

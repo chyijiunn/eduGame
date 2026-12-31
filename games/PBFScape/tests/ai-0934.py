@@ -1,8 +1,10 @@
-"""CruxFlow v0.934 offline Chromium regression with a real Worker and IndexedDB.
+"""CruxFlow v0.935 offline Chromium regression with a real Worker and IndexedDB.
 
 From the root of the unpacked app, with Python 3.10+ and Playwright installed,
 CHROMIUM_PATH=/path/to/chromium python -B tests/ai-0934.py
 Set JSCAD_MODELING to an optional local @jscad/modeling 2.12.1 browser bundle.
+Set CRUX_CANVAS=1 to exercise the Canvas fallback or JSCAD_PRELOAD=1 to inject the same
+local JSCAD bundle before startup on constrained hosts. Default is WebGL with no preload.
 Each viewport gets its own temporary origin storage. Only synthetic roads are used.
 """
 from argparse import ArgumentParser
@@ -48,14 +50,19 @@ def exercise(browser, width, height):
                                   service_workers='block', accept_downloads=True)
     context.route('**/*', lambda route: offline(ROOT, route))
     if os.environ.get('JSCAD_MODELING'):
+        # Keep the actual geometry library even on heavily loaded test hosts
+        # where an intercepted file request can miss the app's local deadline.
+        if os.environ.get('JSCAD_PRELOAD')=='1':
+            context.add_init_script(path=os.environ['JSCAD_MODELING'])
         context.route('**/libs/jscad/jscad-modeling.min.js', lambda route: route.fulfill(
             path=os.environ['JSCAD_MODELING'], content_type='application/javascript'))
     page = context.new_page()
-    page.set_default_timeout(30000)
+    page.set_default_timeout(int(os.environ.get('CRUX_TEST_TIMEOUT', '30000')))
     errors, workers = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('worker', lambda worker: workers.append(worker.url))
-    result = dict(size=[width, height], touchEmulation=touch)
+    result = dict(size=[width, height], touchEmulation=touch,
+                  libraryPreload=bool(os.environ.get('JSCAD_MODELING')) and os.environ.get('JSCAD_PRELOAD')=='1')
 
     def click(selector):
         element = page.locator(selector)
@@ -201,7 +208,7 @@ def exercise(browser, width, height):
         assert page.locator('[data-ai-chart] polyline').count() == 2
         assert not page.evaluate('PBFCruxFlow.running')
         out = download()
-        assert out['version'] == '0.934'
+        assert out['version'] == '0.935'
         cp = out['checkpoint']
         assert all(cp['config'][k] == v for k, v in TRAINING.items())
         assert cp['config']['random'] is False
@@ -279,7 +286,7 @@ def exercise(browser, width, height):
         click('details:has(#raceCycles) > summary')
         click('#pj-launch')
         build()
-        assert page.evaluate('PBFCruxVersion.version') == '0.934'
+        assert page.evaluate('PBFCruxVersion.version') == '0.935'
         primary = page.evaluate('PBFCruxFlow.controlNode')
         secondary = next(n for n in modes() if n != primary)
         assert modes() == {primary: 'fixed', secondary: 'fixed'}
@@ -308,7 +315,8 @@ def exercise(browser, width, height):
         first = trace([600])
         second = trace([10] * 60)
         assert first == second, (first, second)
-        result.update(geometry=page.evaluate('PBFCruxFlow.simulation.geometryMode'),
+        result.update(renderer=page.evaluate('PBFCruxFlow.renderer.state'),
+                      geometry=page.evaluate('PBFCruxFlow.simulation.geometryMode'),
                       at60s=first['ai'], firstTransition=first['first'],
                       batchReplayEqual=True)
         page.wait_for_function("document.querySelector('[data-ai-live]').dataset.decisions=='30'")
@@ -369,7 +377,7 @@ def exercise(browser, width, height):
                                     updates=resumed['updates'], accepted=gate['pass'],
                                     score=gate['score'], priorScore=gate['old'],
                                     safe=gate['safe'], pairedSeeds=[s['seed'] for s in gate['samples']])
-        assert all(w == BASE + 'junction/dqn-worker.js?v=0934' for w in workers)
+        assert all(w == BASE + 'junction/dqn-worker.js?v=0935' for w in workers)
         assert not errors, errors
         result.update(workers=len(workers), pageErrors=errors)
         print('PASS', width, height, flush=True)
@@ -394,7 +402,8 @@ if __name__ == '__main__':
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch(
             executable_path=os.environ.get('CHROMIUM_PATH'), headless=True,
-            args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+            args=(['--disable-webgl', '--disable-gpu'] if os.environ.get('CRUX_CANVAS')=='1'
+                  else ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']))
         results = [exercise(chromium, w, h) for w, h in SIZES if options.width in (None, w)]
         summary = dict(chromium=chromium.version, training=TRAINING, runs=results)
         chromium.close()
