@@ -50,21 +50,56 @@ function laneNeighbors(a,p,neighbors,width=a.width){let lead=null,follow=null,fr
 function collides(a,p,b,q,margin=clearance(a,b)){if(p.y+(a.fallen?.35:a.height)<=q.y||q.y+(b.fallen?.35:b.height)<=p.y)return false;let al=a.fallen?Math.max(a.height,a.length):a.length,bl=b.fallen?Math.max(b.height,b.length):b.length,dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>(Math.hypot(a.width,al)+Math.hypot(b.width,bl))/2+margin)return false;for(let yaw of [p.yaw,q.yaw])for(let theta of [yaw,yaw+Math.PI/2]){let ax=Math.sin(theta),az=Math.cos(theta),ext=(u,v)=>Math.abs(Math.cos(theta-v.yaw))*(u.fallen?Math.max(u.height,u.length):u.length)/2+Math.abs(Math.sin(theta-v.yaw))*u.width/2;if(Math.abs(dx*ax+dz*az)>=ext(a,p)+ext(b,q)+margin)return false}return true}
 // 0.930: conservative movement conflicts. Unknown geometry is never certified compatible.
 // A round signal grants permission to attempt a movement. It does not
-// certify any two paths as conflict-free. Only reciprocal through paths
-// can link two arms. Use the best common axis at a fork, not SG numbering.
-function roundPhases(gs,items,lanes){
- const directions=items.filter(x=>x.m.turn==='through'&&!x.m.roundaboutEntry&&!x.m.roundaboutThrough);
+// certify any two paths as conflict-free. On a four-arm intersection,
+// establish the order around the node before considering the two axes.
+// Signal numbers, camera bearing and input order do not identify an axis.
+function roundPhases(gs,items,lanes,allArms){
+ const arms=allArms.map(g=>({id:g.id,yaw:lanes.get(g.laneIds?.[0])?.yaw}));
+ const four=arms.length===4&&arms.every(g=>Number.isFinite(g.yaw));
+ if(four)arms.sort((a,b)=>a.yaw-b.yaw);
+ const index=new Map(arms.map((a,i)=>[a.id,i]));
+ const directions=items.filter(x=>!x.m.roundaboutEntry&&!x.m.roundaboutThrough&&
+   (x.m.turn==='through'||four&&(x.m.turn==='left'||x.m.turn==='right')));
+ // A bend can lose the "through" tag at a change in way ID or street
+ // name. Accept only an actual enabled continuation in BOTH directions,
+ // within the same 0.8 rad bend limit as core's road-continuation test.
+ // Do not relabel turns, restore restricted movements or bypass reservations.
+ function continuation(m,src,dst){
+   if(!m.points||m.points.length<2||
+      !(Math.abs(src.points[1].y-dst.points[0].y)<=.6))return false;
+   if(m.turn==='through')return true;
+   const delta=Math.acos(clamp(Math.cos(src.yaw-dst.yaw),-1,1));
+   return delta>=.5-1e-8&&delta<.8&&
+     !src.turnTags?.some(tag=>tag&&tag!=='none');
+ }
+ function sameArm(inbound,outbound){
+   return !inbound.roundabout&&!outbound.roundabout&&
+     inbound.to===outbound.from&&
+     Math.cos(inbound.yaw-outbound.yaw)<=-.985&&
+     Math.abs(inbound.points[1].y-outbound.points[0].y)<=.6;
+ }
  const axes=[];
  for(let i=0;i<directions.length;i++)for(const b of directions.slice(i+1)){
    const a=directions[i];
    if(a.group===b.group)continue;
+   if(four&&Math.abs(index.get(a.group)-index.get(b.group))!==2)continue;
    const [u,v,w,x]=[a.m.fromLane,a.m.toLane,b.m.fromLane,b.m.toLane].map(k=>lanes.get(k));
    if(![u,v,w,x].every(l=>Number.isFinite(l?.yaw)&&l.points?.[0]&&l.points?.[1]))continue;
    // Both movements must arrive at the other approach's arm, on the same deck.
-   if(Math.cos(u.yaw-x.yaw)>-.985||Math.cos(w.yaw-v.yaw)>-.985||
-      Math.cos(u.yaw-w.yaw)>-.87||Math.abs(u.points[1].y-x.points[0].y)>.6||
-      Math.abs(w.points[1].y-v.points[0].y)>.6)continue;
-   axes.push({a:a.group,b:b.group,error:1+Math.cos(u.yaw-w.yaw)});
+   if(!sameArm(u,x)||!sameArm(w,v)||!continuation(a.m,u,v)||!continuation(b.m,w,x))continue;
+   const alignment=Math.cos(u.yaw-w.yaw);
+   if(alignment>-.87||a.m.turn!=='through'||b.m.turn!=='through'){
+     if(!four||alignment>=-Math.cos(.8)||[u,v,w,x].some(l=>l.oneway))continue;
+     // A diagonal can be equidistant from two arms. Resolve that case
+     // only if both movements are classified as through and neither
+     // approach also has a through movement to a competing arm.
+     const competitors=arms.filter(g=>g.id!==a.group&&g.id!==b.group&&
+       Math.min(Math.cos(u.yaw-g.yaw),Math.cos(w.yaw-g.yaw))<=alignment+1e-8);
+     if(competitors.length&&(a.m.turn!=='through'||b.m.turn!=='through'||
+       directions.some(q=>q.m.turn==='through'&&(q.group===a.group||q.group===b.group)&&
+         competitors.some(g=>Math.cos(g.yaw-lanes.get(q.m.toLane)?.yaw)<=-.985))))continue;
+   }
+   axes.push({a:a.group,b:b.group,error:1+alignment});
  }
  const partner=new Map;
  for(const {a,b} of axes.sort((a,b)=>a.error-b.error)){
@@ -106,7 +141,7 @@ function phasePlan(j,dimensions={width:2.55,length:12,height:3.4},fixed=j.contro
  let straight=through&&[aa,bb].every(q=>q.every(x=>Math.abs(Math.sin(x.yaw-q[0].yaw))<.025))&&Math.abs(Math.sin(l.yaw-r.yaw))<.025;return aa.some(x=>bb.some(y=>collides(dimensions,x,dimensions,y,straight?.12:.45)));}
  for(let i=0;i<items.length;i++)for(let k=i+1;k<items.length;k++)pairs.push({a:items[i].id,b:items[k].id,conflict:conflict(items[i],items[k])});
  if(j.trafficMode==='permissive'&&items.length){
-   nodes.push({nodeId,phases:roundPhases(gs,items,lanes),conflicts:pairs});
+   nodes.push({nodeId,phases:roundPhases(gs,items,lanes,j.signalGroups.filter(g=>g.nodeId===nodeId)),conflicts:pairs});
    continue;
  }
  const blocked=(a,b)=>a===b||pairs.find(p=>p.a===a&&p.b===b||p.a===b&&p.b===a)?.conflict!==false;
@@ -349,20 +384,45 @@ function departurePath(a,z,approach){
 function departureOffset(plan,d){
  return plan?plan.offset*clamp((plan.end-d)/(plan.end-plan.hold),0,1):0;
 }
-// The first sample may be the stopped vehicle's *current* pose. A close
-// follower can legally be inside the extra 12 cm look-ahead margin. Use
-// the normal running clearance only while an already safe gap opens on
-// this straight segment. Recheck every point, including the turn and exit.
-function packedGap(a,q,b){
- if(b.metric!=='pedestrian'&&!b.fallen&&a.pose&&
-    (narrowType(a)||narrowType(b))&&Math.cos(q.yaw-a.pose.yaw)>.999999&&
-    Math.cos(a.pose.yaw-b.pose.yaw)>.90){
-   const p=a.pose,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),delta=b.pose.yaw-p.yaw;
-   const half=(a.length+Math.abs(Math.cos(delta))*b.length+Math.abs(Math.sin(delta))*b.width)/2;
-   const rear=(p.x-b.pose.x)*sin+(p.z-b.pose.z)*cos-half;
-   const forward=(q.x-p.x)*sin+(q.z-p.z)*cos;
+// The preview begins at (or just beyond) the current pose. A rider on
+// the inside of a bend can clear the car on the rider's longitudinal
+// axis even when the car's own axis alone suggests insufficient room.
+// Keep a *single* separating axis from the current pose to this sample.
+// A closing gap, side intrusion, crossing vehicle or turn still has to
+// satisfy the full preview buffer. The normal swept collision test remains.
+function openingOnAxis(a,p,q,b,r,yaw,gap){
+ const x=Math.sin(yaw),z=Math.cos(yaw);
+ const extent=(v,angle)=>(Math.abs(Math.cos(angle))*v.length+Math.abs(Math.sin(angle))*v.width)/2;
+ const initial=(p.x-r.x)*x+(p.z-r.z)*z-extent(a,p.yaw-yaw)-extent(b,r.yaw-yaw);
+ if(initial<=0||initial>=.12)return false;
+ // Diagonal clearance can be certified by the same bounding circles
+ // used by the integrator, even when this projection is shorter.
+ if(initial<gap&&collides(a,p,b,r,gap))return false;
+ const advance=(q.x-p.x)*x+(q.z-p.z)*z;
+ return advance>=-1e-9&&advance+extent(a,p.yaw-yaw)>=extent(a,q.yaw-yaw)-1e-9;
+}
+function packedGap(a,q,b,z){
+ const p=a.pose,r=b.pose;
+ if(b.metric!=='pedestrian'&&!b.fallen&&!a.fallen&&p&&
+    (narrowType(a)||narrowType(b))&&Math.cos(q.yaw-p.yaw)>.999999&&
+    Math.cos(p.yaw-r.yaw)>.90){
    const safe=clearance(a,b);
-   if(rear>=safe&&rear<.12&&forward>=-1e-8)return Math.min(.12,safe);
+   if(openingOnAxis(a,p,q,b,r,p.yaw,safe)||
+      openingOnAxis(a,p,q,b,r,r.yaw,safe))return Math.min(.12,safe);
+ }
+ // Two riders abreast on one incoming lane remain offset until the
+ // leader clears the row. A curved approach changes yaw between samples.
+ // Check the actual oriented bodies with the running margin, even there.
+ if(z&&narrowType(a)&&narrowType(b)&&!b.fallen&&b.speed<.2&&
+    Math.cos(p.yaw-r.yaw)>.98&&Math.cos(q.yaw-r.yaw)>.96){
+   const dx=p.x-r.x,dz=p.z-r.z;
+   const lateral=Math.abs(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw));
+   const along=Math.abs(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw));
+   if(lateral>=(a.width+b.width)/2&&along<(a.length+b.length)/2){
+     const lane=movementById.get(z.movementId)?.fromLane;
+     if(lane&&b.route.zones?.some(t=>t.nodeId===z.nodeId&&b.progress<t.start&&
+        movementById.get(t.movementId)?.fromLane===lane))return clearance(a,b);
+   }
  }
  // Parallel, side-by-side two-wheelers retain the packing allowance.
  if(!narrowType(a)||!narrowType(b)||b.speed>=.2||Math.cos(q.yaw-b.pose.yaw)<.99999)return .12;
@@ -786,7 +846,39 @@ function scheduleEvent(e){if(pedestrianMode==='none'&&e.metric==='pedestrian')re
 function getPlan(){return plan.map(n=>({...n,pedestrianConflicts:crossingGeometry.filter(l=>pedestrianNodes(l).includes(n.nodeId)).flatMap(l=>[...new Set(n.phases.flatMap(p=>p.movementIds))].map(id=>({crossingId:l.id,movementId:id,conflict:crossingPolicy(l,pedPolicies)==='dedicated'||movementCrossConflict(id,l),geometryConflict:movementCrossConflict(id,l),policy:crossingPolicy(l,pedPolicies)}))),phases:n.phases.map(p=>({...p,fixedEnabled:fixedEnabled(n.nodeId,p),green:greenTime(n.nodeId,p.id)})),walkAvailable:walkAvailable(n.nodeId),walkScheduled:walkScheduled(n.nodeId),walkGreen:Math.max(7,greenTime(n.nodeId,'@walk'))}))}
 function signalDiagnostics(){let groups=j.signalGroups.filter(g=>g.enabled&&g.movementIds?.length),nodes=[...new Set(groups.map(g=>g.nodeId))];return nodes.map(nodeId=>{let gs=groups.filter(g=>g.nodeId===nodeId),states=gs.map(g=>effectiveSignal(g)),allRed=states.every(x=>x==='red'),holder=heldZone(nodeId),p=phaseNodes.get(nodeId),reason=!allRed?'通行時相':p?.stage==='walk'?'行人專用時相':p?.blocked?.reason||(p?.stage==='red'&&p.target===null&&signalMode==='manual'?'人工全紅保持':p?.stage==='red'&&p.target===null&&automaticModes.includes(signalMode)?'全紅待機（無可放行需求）':p?.stage==='red'?'正常全紅淨空':'等待前一方向清空');return {nodeId,allRed,seconds:allRed?elapsed-(allRedSince.get(nodeId)??elapsed):0,reason,mode:modeFor(nodeId),strategy:strategyDiagnostics.get(nodeId)||null,detector:detectorConfig(nodeId),detected:detectors.get(nodeId)?.observed||[],detectedBlocked:detectors.get(nodeId)?.blocked||[],calls:[...(detectors.get(nodeId)?.calls||[])].map(([id,t])=>({id,wait:elapsed-t})),stage:p?.stage||'red',active:p?.active??null,target:p?.target??null,phaseSeconds:elapsed-(p?.since??elapsed),walkAvailable:walkAvailable(nodeId),phasePlan:nodePlan(nodeId)?.phases||[],activeMovements:phaseFor(nodeId,p?.active)?.movementIds||[],groups:gs.map((g,i)=>({id:g.id,state:states[i],main:mainSignal(g,states[i]),movements:g.movementIds.filter(id=>phaseState(g,id)==='green'||phaseState(g,id)==='yellow'),waiting:agents.filter(a=>a.metric!=='pedestrian'&&a.speed<.2&&a.route.zones?.some(z=>g.movementIds.includes(z.movementId)&&a.progress<(z.stop??z.start))).length})),holder:holder?.a.id??p?.blocked?.holder??null,clearanceCrossing:p?.blocked?.crossingId??null,holderReason:holder?.a.blockReason||null,blockerId:holder?.a.blockerId??null,stalledSeconds:holderProgress.get(nodeId)?.id===holder?.a.id&&holder?elapsed-holderProgress.get(nodeId).since:0}})}
 function countType(kind,id){vehicleCounts[kind][id]=(vehicleCounts[kind][id]||0)+1}
-function packing(a,neighbors,gate){let offset=a.lateral||0;if(!narrowType(a))return offset;let span=a.route.spans?.find(s=>a.progress>=s.start&&a.progress<=s.end),lane=span&&laneIndex.get(span.id);let width=lane?.width??a.route.minWidth??a.width+.2;let bound=Math.max(0,(width-a.width)/2-.10),base=agentPose(a,a.progress),remain=span?span.end-a.progress:0;let ahead=neighbors.some(b=>b.metric!=='pedestrian'&&Math.cos(b.pose.yaw-base.yaw)>.85&&Math.abs(b.pose.y-base.y)<1.2&&((b.pose.x-base.x)*Math.sin(base.yaw)+(b.pose.z-base.z)*Math.cos(base.yaw))>0&&((b.pose.x-base.x)*Math.sin(base.yaw)+(b.pose.z-base.z)*Math.cos(base.yaw))<Math.max(6,a.speed*1.5)&&Math.abs((b.pose.x-base.x)*Math.cos(base.yaw)-(b.pose.z-base.z)*Math.sin(base.yaw))<width/2+b.width/2&&b.speed<3);let congested=a.speed<3&&(ahead||(Number.isFinite(gate)&&gate-a.progress<12));let candidates=congested&&lane&&remain>Math.max(a.length,2)?packingOffsets(width,a.width):[0];let current=shiftPose(base,offset);let score=o=>{let q=shiftPose(base,o),gap=Infinity;for(let b of neighbors){let dx=b.pose.x-q.x,dz=b.pose.z-q.z,along=dx*Math.sin(q.yaw)+dz*Math.cos(q.yaw),lat=Math.abs(dx*Math.cos(q.yaw)-dz*Math.sin(q.yaw));if(Math.abs(b.pose.y-q.y)<1.2&&along>0&&lat<(a.width+b.width)/2+clearance(a,b))gap=Math.min(gap,along-(a.length+b.length)/2)}return Math.min(15,gap)-Math.abs(o-offset)*.3};let best=offset,bestScore=score(offset);for(let o of candidates){if(Math.abs(o)>bound+1e-6)continue;let n=Math.ceil(Math.abs(o-offset)/.08)||1;if(Array.from({length:n},(_,i)=>shiftPose(base,offset+(o-offset)*(i+1)/n)).some(q=>neighbors.some(b=>collides(a,q,b,b.pose,clearance(a,b)))))continue;let v=score(o);if((!congested&&o===0)||v>bestScore+.15){best=o;bestScore=v}}return clamp(offset+clamp(best-offset,-.065,.065),-bound,bound)}
+// A row on a curved approach needs room for the corners of each
+// rotating body. A rider already on the outside can spread a little
+// within the same lane; the centre rider does not have to pick a side.
+function roomForBend(a,neighbors,offset,bound){
+ if(Math.abs(offset)<a.width*.55||a.speed>=3)return null;
+ const z=a.route.zones?.find(t=>a.progress<t.start);
+ const lane=z&&movementById.get(z.movementId)?.fromLane;
+ if(!lane||z.start-a.progress>25)return null;
+ const p=a.pose,x=Math.sin(p.yaw),c=Math.cos(p.yaw),sign=Math.sign(offset);
+ const look=agentPose(a,Math.min(z.start,a.progress+2.4));
+ const diff=Math.abs(Math.sin(look.yaw-p.yaw));
+ if(diff<.002)return null;
+ let move=null;
+ for(const b of neighbors){
+   if(!narrowType(b)||b.fallen||Math.cos(p.yaw-b.pose.yaw)<.96||
+      !b.route.zones?.some(t=>t.nodeId===z.nodeId&&b.progress<t.start&&movementById.get(t.movementId)?.fromLane===lane))continue;
+   const dx=p.x-b.pose.x,dz=p.z-b.pose.z,side=sign*(dx*c-dz*x);
+   if(side<=0||Math.abs(dx*x+dz*c)>(a.length+b.length)/2+.45)continue;
+   const target=(a.width+b.width)/2+.12+Math.min(.18,diff*Math.max(a.length,b.length)/2);
+   if(side<target+.04)move=Math.max(move||0,target-side);
+ }
+ if(move===null)return null;
+ const proposed=sign*Math.min(bound,Math.abs(offset)+Math.min(.065,move));
+ // An occupied verge must not cancel an otherwise valid forward step.
+ const q=shiftPose(agentPose(a,a.progress),proposed);
+ if(neighbors.some(b=>collides(a,q,b,b.pose))||
+    facilities.some(b=>(b.group.enabled||b.group.source?.startsWith('OSM'))&&collides(a,q,b,b.pose,.02)))return null;
+ return proposed;
+}
+function packing(a,neighbors,gate){let offset=a.lateral||0;if(!narrowType(a))return offset;let span=a.route.spans?.find(s=>a.progress>=s.start&&a.progress<=s.end),lane=span&&laneIndex.get(span.id);let width=lane?.width??a.route.minWidth??a.width+.2;let bound=Math.max(0,(width-a.width)/2-.10),base=agentPose(a,a.progress),remain=span?span.end-a.progress:0;
+ const spread=roomForBend(a,neighbors,offset,bound);
+ if(spread!==null)return spread;
+ let ahead=neighbors.some(b=>b.metric!=='pedestrian'&&Math.cos(b.pose.yaw-base.yaw)>.85&&Math.abs(b.pose.y-base.y)<1.2&&((b.pose.x-base.x)*Math.sin(base.yaw)+(b.pose.z-base.z)*Math.cos(base.yaw))>0&&((b.pose.x-base.x)*Math.sin(base.yaw)+(b.pose.z-base.z)*Math.cos(base.yaw))<Math.max(6,a.speed*1.5)&&Math.abs((b.pose.x-base.x)*Math.cos(base.yaw)-(b.pose.z-base.z)*Math.sin(base.yaw))<width/2+b.width/2&&b.speed<3);let congested=a.speed<3&&(ahead||(Number.isFinite(gate)&&gate-a.progress<12));let candidates=congested&&lane&&remain>Math.max(a.length,2)?packingOffsets(width,a.width):[0];let current=shiftPose(base,offset);let score=o=>{let q=shiftPose(base,o),gap=Infinity;for(let b of neighbors){let dx=b.pose.x-q.x,dz=b.pose.z-q.z,along=dx*Math.sin(q.yaw)+dz*Math.cos(q.yaw),lat=Math.abs(dx*Math.cos(q.yaw)-dz*Math.sin(q.yaw));if(Math.abs(b.pose.y-q.y)<1.2&&along>0&&lat<(a.width+b.width)/2+clearance(a,b))gap=Math.min(gap,along-(a.length+b.length)/2)}return Math.min(15,gap)-Math.abs(o-offset)*.3};let best=offset,bestScore=score(offset);for(let o of candidates){if(Math.abs(o)>bound+1e-6)continue;let n=Math.ceil(Math.abs(o-offset)/.08)||1;if(Array.from({length:n},(_,i)=>shiftPose(base,offset+(o-offset)*(i+1)/n)).some(q=>neighbors.some(b=>collides(a,q,b,b.pose,clearance(a,b)))))continue;let v=score(o);if((!congested&&o===0)||v>bestScore+.15){best=o;bestScore=v}}return clamp(offset+clamp(best-offset,-.065,.065),-bound,bound)}
 function type(metric){let r=rand();return metric==='pedestrian'?(Object.keys(pedMix).find(k=>{r-=pedMix[k];return r<=0})||'wheelchair'):metric==='bicycle'?'bicycle':Object.keys(vehicleMix).find(k=>{r-=vehicleMix[k];return r<=0})||'bus'}
 
 // Bidirectional walking tracks. A walker keeps its side through the curb and exit,
@@ -1498,7 +1590,7 @@ function tick(dt=DT){detourBudget=pedestrianMode==='legacy'?1000:pedestrianMode=
    for(let t=start;!obstacle&&(traffic.length||posts.length);t+=.35){
      const d=Math.min(t,end),base=agentPose(a,d);
      const q=departure?shiftPose(base,departureOffset(departure,d)):base;
-     obstacle=traffic.find(b=>collides(a,q,b,b.pose,d<z.start?packedGap(a,q,b):.12))||
+     obstacle=traffic.find(b=>collides(a,q,b,b.pose,d<z.start?packedGap(a,q,b,z):.12))||
        posts.find(b=>collides(a,q,b,b.pose,.02));
      if(obstacle)section=d<z.start?'入口匯入':d<=z.end?'路口內路徑':'出口車道';
      if(t>=end)break;

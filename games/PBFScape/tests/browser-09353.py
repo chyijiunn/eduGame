@@ -1,8 +1,8 @@
 """Offline CruxFlow same-lane rear gap and oncoming-turn regression.
 
 From the candidate root, set CHROMIUM_PATH to a local Chromium executable.
-python -B tests/browser-09353.py --legacy --root ../v11 --output baseline.json
-python -B tests/browser-09353.py --upgrade-from ../v11 --output canvas.json
+python -B tests/browser-09353.py --legacy --root ../v12 --output baseline.json
+python -B tests/browser-09353.py --upgrade-from ../v12 --output canvas.json
 python -B tests/browser-09353.py --webgl --output webgl.json
 
 A fresh offline site loads a synthetic four-way via PBFScape and IndexedDB.
@@ -247,7 +247,7 @@ def exercise(browser, root, width, height, legacy):
     click('#pj-launch')
     build()
     result['version']=page.evaluate('PBFCruxVersion.version')
-    assert result['version']==('0.935.2' if legacy else '0.935.3')
+    assert result['version']==('0.935.3' if legacy else '0.935.4')
     result['renderer']=page.evaluate('PBFCruxFlow.renderer.state')
     assert page.evaluate("PBFCruxFlow.snapshot.trafficMode==='permissive' && PBFCruxFlow.snapshot.lanes.length===8")
     for kind,mode in [('left','maxpressure'),('through','mpc')]:
@@ -268,7 +268,7 @@ def exercise(browser, root, width, height, legacy):
 
 
 def upgrade(browser, source, old):
-    """Train 0.935.2, change code served to the same context and test selection."""
+    """Train 0.935.3, change code served to the same context and test selection."""
     from runpy import run_path
     ai=run_path(str(Path(__file__).with_name('ai-0934.py')))
     ctx=browser.new_context(viewport=dict(width=1366,height=768),service_workers='block')
@@ -326,7 +326,7 @@ def upgrade(browser, source, old):
     p.click('details:has(#raceCycles) > summary')
     p.click('#pj-launch')
     p.wait_for_url(BASE+'cruxflow/index.html')
-    build('0.935.2')
+    build('0.935.3')
     for name,value in ai['TRAINING'].items():
         p.fill('[data-ai-field="'+name+'"]',str(value))
     if p.get_attribute('[data-ai="random"]','aria-pressed')=='true':
@@ -338,7 +338,7 @@ def upgrade(browser, source, old):
     states=[state()]
     current=source
     p.reload()
-    build('0.935.3')
+    build('0.935.4')
     states.append(state())
     for key in ['traffic-rule','road-width','road-width','traffic-rule']:
         expand('#pj-sim-section')
@@ -355,7 +355,7 @@ def upgrade(browser, source, old):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--upgrade-from',type=Path, help='also test IndexedDB against v0.935.2')
+    ap.add_argument('--upgrade-from',type=Path, help='also test IndexedDB against v0.935.3')
     ap.add_argument('--legacy',action='store_true')
     ap.add_argument('--webgl',action='store_true')
     ap.add_argument('--root',type=Path,default=Path(__file__).resolve().parent.parent)
